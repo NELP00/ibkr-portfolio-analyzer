@@ -2,8 +2,8 @@ name: NBIS Daily News Monitor
 
 on:
   schedule:
-    # Runs daily at 00:00 UTC (08:00 AM Hong Kong Time, after US market close)
-    - cron: '0 0 * * *'
+    # Runs daily at 22:00 UTC (06:00 AM Hong Kong Time, after US market close)
+    - cron: '0 22 * * *'
   workflow_dispatch:
 
 permissions:

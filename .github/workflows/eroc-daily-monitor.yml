@@ -2,8 +2,8 @@ name: EROC Daily News Monitor
 
 on:
   schedule:
-    # Runs daily at 00:05 UTC (08:05 AM Hong Kong Time, after US market close)
-    - cron: '5 0 * * *'
+    # Runs daily at 22:05 UTC (06:05 AM Hong Kong Time, after US market close)
+    - cron: '5 22 * * *'
   workflow_dispatch:
 
 permissions:

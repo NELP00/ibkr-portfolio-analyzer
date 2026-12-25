@@ -92,6 +92,46 @@ def http_get(url: str, timeout: int = 12, user_agent: str = USER_AGENT) -> bytes
         return resp.read()
 
 
+FORM_DESCRIPTIONS: dict[str, str] = {
+    "6-K": "Current Report / Material Event (6-K)",
+    "20-F": "Annual Report (20-F)",
+    "20-F/A": "Annual Report Amendment (20-F/A)",
+    "4": "Insider Transaction (Form 4)",
+    "4/A": "Insider Transaction Amendment (Form 4/A)",
+    "3": "Initial Insider Ownership (Form 3)",
+    "144": "Notice of Proposed Insider Sale (Form 144)",
+    "144/A": "Proposed Insider Sale Amendment (Form 144/A)",
+    "SC 13G": "Passive >=5% Shareholder Filing (13G)",
+    "SC 13G/A": "Passive >=5% Shareholder Update (13G/A)",
+    "SCHEDULE 13G": "Passive >=5% Shareholder Filing (13G)",
+    "SCHEDULE 13G/A": "Passive >=5% Shareholder Update (13G/A)",
+    "SC 13D": "Activist >=5% Shareholder Filing (13D)",
+    "SC 13D/A": "Activist >=5% Shareholder Update (13D/A)",
+    "SCHEDULE 13D": "Activist >=5% Shareholder Filing (13D)",
+    "SCHEDULE 13D/A": "Activist >=5% Shareholder Update (13D/A)",
+    "F-3": "Shelf Registration Statement (F-3)",
+    "F-3ASR": "Automatic Shelf Registration (F-3ASR)",
+    "424B5": "Prospectus / Offering Supplement (424B5)",
+    "S-8": "Employee Equity Plan Registration (S-8)",
+}
+
+
+def describe_sec_form(form: str, fallback_desc: str = "") -> str:
+    key = form.strip().upper()
+    if key in FORM_DESCRIPTIONS:
+        return FORM_DESCRIPTIONS[key]
+    return fallback_desc.strip() or f"SEC Form {form}"
+
+
+def pick_readable_sec_url(report_url: str, filing_url: str) -> str:
+    """Prefer human-readable HTML pages over raw .xml files."""
+    if report_url and not report_url.lower().endswith(".xml"):
+        return report_url
+    if filing_url:
+        return filing_url
+    return report_url
+
+
 def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list[dict[str, Any]]:
     """Fetch official SEC filings via Finnhub free API (avoids SEC cloud-IP 403 blocks)."""
     if not api_key:
@@ -108,14 +148,16 @@ def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list
         for entry in data[:limit]:
             form = (entry.get("form") or "").strip()
             filed = (entry.get("filedDate") or "").strip()[:10]
-            filing_url = (entry.get("reportUrl") or entry.get("filingUrl") or "").strip()
-            if form and filing_url:
+            report_url = (entry.get("reportUrl") or "").strip()
+            filing_url = (entry.get("filingUrl") or "").strip()
+            best_url = pick_readable_sec_url(report_url, filing_url)
+            if form and best_url:
                 filings.append(
                     {
                         "form": form,
                         "date": filed,
-                        "description": form,
-                        "url": filing_url,
+                        "description": describe_sec_form(form),
+                        "url": best_url,
                     }
                 )
         return filings
@@ -142,18 +184,16 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
             acc = accessions[idx]
             acc_nodash = acc.replace("-", "")
             doc = primary_docs[idx] if idx < len(primary_docs) else ""
-            filing_url = (
-                f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{doc}"
-                if doc
-                else f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{acc}-index.htm"
-            )
+            index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{acc}-index.htm"
+            report_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{doc}" if doc else ""
+            best_url = pick_readable_sec_url(report_url, index_url)
             desc = (descriptions[idx] if idx < len(descriptions) else "").strip()
             filings.append(
                 {
                     "form": forms[idx],
                     "date": filing_dates[idx],
-                    "description": desc or forms[idx],
-                    "url": filing_url,
+                    "description": describe_sec_form(forms[idx], desc),
+                    "url": best_url,
                 }
             )
         return filings

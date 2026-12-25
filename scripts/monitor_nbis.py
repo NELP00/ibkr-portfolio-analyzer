@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Daily Nebius Group (NBIS) price, LEAPS milestone, SEC EDGAR, and news catalyst monitor.
+"""Daily Nebius Group (NBIS) SEC EDGAR filings and news catalyst monitor.
 
 Uses Python standard library only (no external pip dependencies required).
 Optional env vars:
-  FINNHUB_API_KEY   - Free Finnhub API key for reliable quotes + structured company news
+  FINNHUB_API_KEY   - Free Finnhub API key for reliable SEC filings + structured company news
   ALERT_WEBHOOK_URL - Optional Discord/Slack webhook URL for push alerts
 """
 
@@ -13,7 +13,6 @@ import argparse
 import datetime as dt
 import email.utils
 import json
-import math
 import os
 import re
 import sys
@@ -34,9 +33,6 @@ SEC_USER_AGENT = os.getenv(
 
 TICKER = os.getenv("MONITOR_TICKER", "NBIS")
 SEC_CIK = os.getenv("SEC_CIK", "0001513845").zfill(10)
-LEAPS_STRIKE = float(os.getenv("LEAPS_STRIKE", "125.0"))
-LEAPS_EXPIRY = os.getenv("LEAPS_EXPIRY", "2027-12-17")
-TARGET_PRICE = float(os.getenv("TARGET_PRICE", "220.0"))
 LOOKBACK_HOURS = int(os.getenv("NEWS_LOOKBACK_HOURS", "36"))
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "").strip()
 
@@ -94,110 +90,6 @@ def http_get(url: str, timeout: int = 12, user_agent: str = USER_AGENT) -> bytes
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
-
-
-def fetch_quote_finnhub(ticker: str, api_key: str) -> dict[str, Any] | None:
-    """Fetch reliable quote from Finnhub free API."""
-    if not api_key:
-        return None
-    url = (
-        f"https://finnhub.io/api/v1/quote?symbol={urllib.parse.quote(ticker)}"
-        f"&token={urllib.parse.quote(api_key)}"
-    )
-    try:
-        data = json.loads(http_get(url).decode("utf-8"))
-        price = data.get("c")
-        if not price or float(price) <= 0:
-            return None
-        return {
-            "price": float(price),
-            "prev_close": float(data["pc"]) if data.get("pc") else None,
-            "change": float(data["d"]) if data.get("d") is not None else None,
-            "change_pct": float(data["dp"]) if data.get("dp") is not None else None,
-            "day_high": float(data["h"]) if data.get("h") else None,
-            "day_low": float(data["l"]) if data.get("l") else None,
-            "high_52w": None,
-            "low_52w": None,
-            "currency": "USD",
-            "source": "Finnhub",
-        }
-    except Exception as exc:
-        print(f"[warn] Finnhub quote unavailable: {exc}", file=sys.stderr)
-        return None
-
-
-def fetch_quote_yahoo(ticker: str) -> dict[str, Any] | None:
-    """Fallback quote from Yahoo Finance chart API."""
-    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(ticker)}?range=5d&interval=1d"
-    try:
-        raw = http_get(url)
-        data = json.loads(raw.decode("utf-8"))
-        result = data["chart"]["result"][0]
-        meta = result["meta"]
-        price = meta.get("regularMarketPrice")
-        prev_close = meta.get("chartPreviousClose") or meta.get("previousClose")
-        closes = [c for c in result.get("indicators", {}).get("quote", [{}])[0].get("close", []) if c is not None]
-        if len(closes) >= 2:
-            prev_close = closes[-2]
-            if price is None:
-                price = closes[-1]
-        if price is None:
-            return None
-        change = price - prev_close if prev_close else None
-        change_pct = (change / prev_close * 100.0) if (change is not None and prev_close) else None
-        return {
-            "price": float(price),
-            "prev_close": float(prev_close) if prev_close else None,
-            "change": float(change) if change is not None else None,
-            "change_pct": float(change_pct) if change_pct is not None else None,
-            "high_52w": meta.get("fiftyTwoWeekHigh"),
-            "low_52w": meta.get("fiftyTwoWeekLow"),
-            "currency": meta.get("currency", "USD"),
-            "source": "Yahoo Finance",
-        }
-    except Exception as exc:
-        print(f"[warn] Yahoo Finance quote unavailable: {exc}", file=sys.stderr)
-        return None
-
-
-def fetch_quote_stooq(ticker: str) -> dict[str, Any] | None:
-    """Fallback daily quote from Stooq CSV endpoint."""
-    url = f"https://stooq.com/q/d/l/?s={urllib.parse.quote(ticker.lower())}.us&i=d"
-    try:
-        raw = http_get(url).decode("utf-8", errors="replace").strip().splitlines()
-        if len(raw) < 2 or not raw[0].lower().startswith("date,"):
-            return None
-        rows = [line.split(",") for line in raw[1:] if len(line.split(",")) >= 5]
-        if not rows:
-            return None
-        last_close = float(rows[-1][4])
-        prev_close = float(rows[-2][4]) if len(rows) >= 2 else None
-        recent_252 = rows[-252:]
-        high_52w = max(float(r[2]) for r in recent_252)
-        low_52w = min(float(r[3]) for r in recent_252)
-        change = last_close - prev_close if prev_close else None
-        change_pct = (change / prev_close * 100.0) if (change is not None and prev_close) else None
-        return {
-            "price": last_close,
-            "prev_close": prev_close,
-            "change": change,
-            "change_pct": change_pct,
-            "high_52w": high_52w,
-            "low_52w": low_52w,
-            "currency": "USD",
-            "source": "Stooq",
-        }
-    except Exception as exc:
-        print(f"[warn] Stooq quote unavailable: {exc}", file=sys.stderr)
-        return None
-
-
-def fetch_quote(ticker: str) -> dict[str, Any] | None:
-    return (
-        fetch_quote_finnhub(ticker, FINNHUB_API_KEY)
-        or fetch_quote_yahoo(ticker)
-        or fetch_quote_stooq(ticker)
-    )
 
 
 def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -379,17 +271,7 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
     return deduped
 
 
-def bs_call_price(spot: float, strike: float, t_years: float, rate: float, iv: float) -> float:
-    if t_years <= 0:
-        return max(0.0, spot - strike)
-    d1 = (math.log(spot / strike) + (rate + 0.5 * iv * iv) * t_years) / (iv * math.sqrt(t_years))
-    d2 = d1 - iv * math.sqrt(t_years)
-    norm_cdf = lambda x: 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
-    return spot * norm_cdf(d1) - strike * math.exp(-rate * t_years) * norm_cdf(d2)
-
-
 def build_markdown(
-    quote: dict[str, Any] | None,
     filings: list[dict[str, Any]],
     news_items: list[dict[str, Any]],
     now_utc: dt.datetime,
@@ -409,44 +291,7 @@ def build_markdown(
         "",
     ]
 
-    # 1. Price & LEAPS Milestone Snapshot
-    lines.append("### Price & LEAPS Milestone Snapshot")
-    if quote:
-        px = quote["price"]
-        chg_str = ""
-        if quote["change"] is not None and quote["change_pct"] is not None:
-            sign = "+" if quote["change"] >= 0 else ""
-            chg_str = f" ({sign}${quote['change']:.2f} / {sign}{quote['change_pct']:.2f}%)"
-        expiry_date = dt.date.fromisoformat(LEAPS_EXPIRY)
-        dte = (expiry_date - now_utc.date()).days
-        t_years = max(dte, 0) / 365.0
-        to_strike = (LEAPS_STRIKE / px - 1.0) * 100.0
-        to_target = (TARGET_PRICE / px - 1.0) * 100.0
-        est_c_80 = bs_call_price(px, LEAPS_STRIKE, t_years, 0.04, 0.80)
-        est_c_90 = bs_call_price(px, LEAPS_STRIKE, t_years, 0.04, 0.90)
-
-        lines.extend(
-            [
-                "| Metric | Value |",
-                "| :--- | :--- |",
-                f"| **Last Price** _({quote.get('source', 'Market')})_ | **${px:.2f}**{chg_str} |",
-                f"| **Distance to ${LEAPS_STRIKE:.0f} Strike** | {to_strike:+.1f}% |",
-                f"| **Distance to ${TARGET_PRICE:.0f} Target** | {to_target:+.1f}% |",
-                f"| **Days to Expiry ({LEAPS_EXPIRY})** | {dte} days |",
-                f"| **Modeled ${LEAPS_STRIKE:.0f}C Est. (80%–90% IV)** | ${est_c_80:.2f} – ${est_c_90:.2f} |",
-            ]
-        )
-        if quote.get("day_low") and quote.get("day_high"):
-            lines.append(f"| **Day Range** | ${quote['day_low']:.2f} – ${quote['day_high']:.2f} |")
-        if quote.get("low_52w") and quote.get("high_52w"):
-            lines.append(f"| **52-Week Range** | ${quote['low_52w']:.2f} – ${quote['high_52w']:.2f} |")
-    else:
-        hint = "" if FINNHUB_API_KEY else " Add a free `FINNHUB_API_KEY` repo secret for guaranteed live quotes."
-        lines.append(f"_Quote temporarily unavailable.{hint}_")
-
-    lines.append("")
-
-    # 2. SEC EDGAR Filings
+    # 1. SEC EDGAR Filings
     lines.append(f"### SEC EDGAR Filings (CIK {SEC_CIK})")
     if filings:
         week_ago = (now_utc.date() - dt.timedelta(days=7)).isoformat()
@@ -454,11 +299,12 @@ def build_markdown(
             badge = " 🆕" if f["date"] >= week_ago else ""
             lines.append(f"- **`{f['form']}`** ({f['date']}){badge} — [{f['description']}]({f['url']})")
     else:
-        lines.append("_SEC EDGAR filings temporarily unavailable._")
+        hint = "" if FINNHUB_API_KEY else " Add a free `FINNHUB_API_KEY` repo secret to fetch SEC filings reliably from GitHub Actions."
+        lines.append(f"_SEC EDGAR filings temporarily unavailable.{hint}_")
 
     lines.append("")
 
-    # 3. News & Catalysts
+    # 2. News & Catalysts
     if showing_fallback:
         lines.append(f"### Latest Headlines _(No new items in the last {LOOKBACK_HOURS}h — showing most recent)_")
     else:
@@ -505,15 +351,14 @@ def send_webhook(webhook_url: str, markdown: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Daily NBIS news, SEC EDGAR & catalyst monitor")
+    parser = argparse.ArgumentParser(description="Daily NBIS news & SEC EDGAR monitor")
     parser.add_argument("--output", "-o", help="Write markdown report to file")
     args = parser.parse_args()
 
     now_utc = dt.datetime.now(dt.timezone.utc)
-    quote = fetch_quote(TICKER)
     filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
-    md = build_markdown(quote, filings, news, now_utc)
+    md = build_markdown(filings, news, now_utc)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:

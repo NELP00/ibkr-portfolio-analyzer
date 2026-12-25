@@ -26,9 +26,6 @@ jobs:
         env:
           MONITOR_TICKER: NBIS
           SEC_CIK: '0001513845'
-          LEAPS_STRIKE: '125'
-          LEAPS_EXPIRY: '2027-12-17'
-          TARGET_PRICE: '220'
           NEWS_LOOKBACK_HOURS: '36'
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
@@ -51,7 +48,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for **NBIS (Nebius Group)** news, price, and LEAPS milestones. Subscribe to this issue to receive daily notifications at 8:00 AM HKT.")
+              --body "Automated daily briefing thread for **NBIS (Nebius Group)** news and SEC EDGAR filings. Subscribe to this issue to receive daily notifications at 8:00 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 

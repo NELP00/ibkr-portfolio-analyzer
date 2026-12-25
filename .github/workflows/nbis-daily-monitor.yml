@@ -1,0 +1,55 @@
+name: NBIS Daily News Monitor
+
+on:
+  schedule:
+    # Runs daily at 00:00 UTC (08:00 AM Hong Kong Time, after US market close)
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  issues: write
+
+jobs:
+  monitor-nbis:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate NBIS daily briefing
+        env:
+          MONITOR_TICKER: NBIS
+          LEAPS_STRIKE: '125'
+          LEAPS_EXPIRY: '2027-12-17'
+          TARGET_PRICE: '220'
+          NEWS_LOOKBACK_HOURS: '36'
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python3 scripts/monitor_nbis.py --output nbis-digest.md
+          cat nbis-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="NBIS Daily News & Catalyst Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for **NBIS (Nebius Group)** news, price, and LEAPS milestones. Subscribe to this issue to receive daily notifications at 8:00 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file nbis-digest.md

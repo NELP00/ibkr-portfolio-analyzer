@@ -1,0 +1,51 @@
+name: FedWatch Weekly Monitor
+
+on:
+  schedule:
+    # Runs weekly every Monday at 00:30 UTC (08:30 AM Hong Kong Time)
+    - cron: '30 0 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor-fedwatch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate FedWatch weekly briefing
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python3 scripts/monitor_fedwatch.py --output fedwatch-digest.md
+          cat fedwatch-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="FedWatch & US Rates Weekly Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated weekly briefing thread for **FedWatch FOMC rate probabilities**, **US Treasury yield curve**, and **Federal Reserve macro headlines**. Subscribe to this issue to receive weekly updates every Monday at 8:30 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file fedwatch-digest.md

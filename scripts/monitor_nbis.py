@@ -364,8 +364,9 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
             acc = accessions[idx]
             acc_nodash = acc.replace("-", "")
             doc = primary_docs[idx] if idx < len(primary_docs) else ""
+            raw_doc = doc.split("/")[-1] if doc else ""
             index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{acc}-index.htm"
-            report_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{doc}" if doc else ""
+            report_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{raw_doc}" if raw_doc else ""
             best_url = pick_readable_sec_url(report_url, index_url)
             desc = (descriptions[idx] if idx < len(descriptions) else "").strip()
             summary = summarize_sec_filing(forms[idx], report_url) if report_url else describe_sec_form(forms[idx], desc)
@@ -492,7 +493,179 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
     return deduped
 
 
+BULLISH_WORDS = re.compile(
+    r"\b(buy|strong\s+buy|upgrade|outperform|overweight|beat|beats|surge|surging|rally|double|undervalued|fair\s+value|bull|bullish|deal|contract|partnership|breakeven|prepayment|funding|growth|soar)\b",
+    re.IGNORECASE,
+)
+BEARISH_WORDS = re.compile(
+    r"\b(sell|downgrade|underperform|underweight|miss|misses|cut|cuts|delay|delays|crater|cratered|tumble|retreat|slump|bear|bearish|lose\s+confidence|dilution|risk|concern|warning|headwind|selloff|sell-off|drop|drops)\b",
+    re.IGNORECASE,
+)
+
+
+def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
+    """Fetch short interest, ownership, RSI, and relative volume from Finviz."""
+    url = f"https://finviz.com/quote.ashx?t={urllib.parse.quote(ticker)}"
+    fields = [
+        "Short Float",
+        "Short Ratio",
+        "Short Interest",
+        "Inst Own",
+        "Insider Own",
+        "Target Price",
+        "Rel Volume",
+        "Avg Volume",
+        "RSI (14)",
+        "Beta",
+    ]
+    out: dict[str, str] = {}
+    try:
+        html = http_get(url, timeout=12).decode("utf-8", errors="replace")
+        tds = re.findall(r"<td[^>]*>(.*?)</td>", html, re.S)
+        clean = [re.sub(r"<[^>]+>", "", t).strip() for t in tds]
+        for label in fields:
+            if label in clean:
+                idx = clean.index(label)
+                if idx + 1 < len(clean) and clean[idx + 1] and clean[idx + 1] != "-":
+                    out[label] = clean[idx + 1]
+    except Exception as exc:
+        print(f"[warn] Finviz positioning unavailable: {exc}", file=sys.stderr)
+    return out
+
+
+def fetch_options_flow(ticker: str) -> dict[str, str]:
+    """Fetch daily options volume, put/call ratio, IV, IV rank, and total OI from OptionCharts."""
+    out: dict[str, str] = {}
+    try:
+        ov_html = http_get(
+            f"https://optioncharts.io/options/{urllib.parse.quote(ticker)}", timeout=12
+        ).decode("utf-8", errors="replace")
+        ov_txt = " ".join(re.sub(r"<[^>]+>", " ", ov_html).split())
+
+        m_vol = re.search(
+            r"options traded\s+([\d.,]+[KMB]?)\s+contracts\s+on\s+([A-Za-z]+\s+\d+,\s+\d{4}),\s+with a put-call ratio of\s+([\d.]+)",
+            ov_txt,
+            re.IGNORECASE,
+        )
+        if m_vol:
+            out["opt_volume"] = m_vol.group(1)
+            out["opt_date"] = m_vol.group(2)
+            out["pc_vol_ratio"] = m_vol.group(3)
+
+        m_iv = re.search(
+            r"30-day implied volatility is\s+([\d.]+%)\s+with an IV rank of\s+([\d.]+)",
+            ov_txt,
+            re.IGNORECASE,
+        )
+        if m_iv:
+            out["iv_30d"] = m_iv.group(1)
+            out["iv_rank"] = m_iv.group(2)
+    except Exception as exc:
+        print(f"[warn] OptionCharts overview unavailable: {exc}", file=sys.stderr)
+
+    try:
+        oi_html = http_get(
+            f"https://optioncharts.io/open-interest/{urllib.parse.quote(ticker)}", timeout=12
+        ).decode("utf-8", errors="replace")
+        oi_txt = " ".join(re.sub(r"<[^>]+>", " ", oi_html).split())
+
+        m_oi = re.search(
+            r"has\s+([\d.,]+[KMB]?)\s+open option contracts\.\s+Over the past 30 days,\s+open interest averaged\s+([\d.,]+[KMB]?)\s+contracts",
+            oi_txt,
+            re.IGNORECASE,
+        )
+        if m_oi:
+            out["total_oi"] = m_oi.group(1)
+            out["avg_oi_30d"] = m_oi.group(2)
+
+        m_pcoi = re.search(r"put-call open interest ratio was\s+(\d+(?:\.\d+)?)", oi_txt, re.IGNORECASE)
+        if m_pcoi:
+            out["pc_oi_ratio"] = m_pcoi.group(1)
+    except Exception as exc:
+        print(f"[warn] OptionCharts open interest unavailable: {exc}", file=sys.stderr)
+
+    return out
+
+
+def fetch_finnhub_sentiment(ticker: str, api_key: str, now_utc: dt.datetime) -> dict[str, Any]:
+    """Fetch Wall Street analyst consensus & insider MSPR sentiment from Finnhub free API."""
+    out: dict[str, Any] = {}
+    if not api_key:
+        return out
+
+    try:
+        rec_url = (
+            f"https://finnhub.io/api/v1/stock/recommendation?symbol={urllib.parse.quote(ticker)}"
+            f"&token={urllib.parse.quote(api_key)}"
+        )
+        recs = json.loads(http_get(rec_url, timeout=12).decode("utf-8"))
+        if isinstance(recs, list) and recs:
+            latest = recs[0]
+            out["analyst"] = {
+                "period": latest.get("period", ""),
+                "strong_buy": int(latest.get("strongBuy", 0)),
+                "buy": int(latest.get("buy", 0)),
+                "hold": int(latest.get("hold", 0)),
+                "sell": int(latest.get("sell", 0)),
+                "strong_sell": int(latest.get("strongSell", 0)),
+            }
+    except Exception as exc:
+        print(f"[warn] Finnhub analyst recommendations unavailable: {exc}", file=sys.stderr)
+
+    try:
+        from_date = (now_utc.date() - dt.timedelta(days=120)).isoformat()
+        to_date = now_utc.date().isoformat()
+        ins_url = (
+            f"https://finnhub.io/api/v1/stock/insider-sentiment?symbol={urllib.parse.quote(ticker)}"
+            f"&from={from_date}&to={to_date}&token={urllib.parse.quote(api_key)}"
+        )
+        ins = json.loads(http_get(ins_url, timeout=12).decode("utf-8"))
+        rows = ins.get("data", []) if isinstance(ins, dict) else []
+        if rows:
+            latest_ins = sorted(rows, key=lambda r: (r.get("year", 0), r.get("month", 0)))[-1]
+            out["insider"] = {
+                "period": f"{latest_ins.get('year')}-{int(latest_ins.get('month', 0)):02d}",
+                "mspr": float(latest_ins.get("mspr", 0.0)),
+                "change": int(latest_ins.get("change", 0)),
+            }
+    except Exception as exc:
+        print(f"[warn] Finnhub insider sentiment unavailable: {exc}", file=sys.stderr)
+
+    return out
+
+
+def compute_headline_sentiment(items: list[dict[str, Any]]) -> dict[str, Any]:
+    bull = bear = neutral = 0
+    for item in items:
+        title = item.get("title", "")
+        b_hits = len(BULLISH_WORDS.findall(title))
+        s_hits = len(BEARISH_WORDS.findall(title))
+        if b_hits > s_hits:
+            bull += 1
+        elif s_hits > b_hits:
+            bear += 1
+        else:
+            neutral += 1
+    total = bull + bear + neutral
+    if total == 0:
+        label = "Neutral"
+    elif bull >= bear + 2:
+        label = "Bullish"
+    elif bear >= bull + 2:
+        label = "Bearish"
+    elif bull > bear:
+        label = "Slightly Bullish"
+    elif bear > bull:
+        label = "Slightly Bearish"
+    else:
+        label = "Mixed / Neutral"
+    return {"bull": bull, "bear": bear, "neutral": neutral, "label": label}
+
+
 def build_markdown(
+    positioning: dict[str, str],
+    options_flow: dict[str, str],
+    sentiment: dict[str, Any],
     filings: list[dict[str, Any]],
     news_items: list[dict[str, Any]],
     now_utc: dt.datetime,
@@ -507,12 +680,104 @@ def build_markdown(
         recent = news_items[:6]
         showing_fallback = True
 
+    headline_sent = compute_headline_sentiment(recent)
+
     lines: list[str] = [
         f"## {TICKER} Daily Briefing — {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}",
         "",
     ]
 
-    # 1. SEC EDGAR Filings
+    # 1. Positioning, Options Flow & Sentiment
+    lines.append("### Positioning, Options Flow & Sentiment")
+    table_rows: list[tuple[str, str]] = []
+
+    if positioning.get("Short Float") or positioning.get("Short Interest"):
+        si_parts = []
+        if positioning.get("Short Float"):
+            si_parts.append(f"**{positioning['Short Float']}** of float")
+        if positioning.get("Short Interest"):
+            si_parts.append(f"{positioning['Short Interest']} shares")
+        if positioning.get("Short Ratio"):
+            si_parts.append(f"{positioning['Short Ratio']} days to cover")
+        table_rows.append(("Short Interest", " · ".join(si_parts)))
+
+    if positioning.get("Inst Own") or positioning.get("Insider Own"):
+        own_parts = []
+        if positioning.get("Inst Own"):
+            own_parts.append(f"Institutional **{positioning['Inst Own']}**")
+        if positioning.get("Insider Own"):
+            own_parts.append(f"Insider **{positioning['Insider Own']}**")
+        table_rows.append(("Ownership", " · ".join(own_parts)))
+
+    if options_flow.get("opt_volume"):
+        flow_str = f"**{options_flow['opt_volume']}** contracts ({options_flow.get('opt_date', 'latest')})"
+        if options_flow.get("pc_vol_ratio"):
+            flow_str += f" · Put/Call Vol **{options_flow['pc_vol_ratio']}**"
+        table_rows.append(("Options Flow", flow_str))
+
+    if options_flow.get("total_oi") or options_flow.get("iv_30d"):
+        oi_parts = []
+        if options_flow.get("total_oi"):
+            oi_str = f"OI **{options_flow['total_oi']}**"
+            if options_flow.get("avg_oi_30d"):
+                oi_str += f" (30d avg {options_flow['avg_oi_30d']})"
+            oi_parts.append(oi_str)
+        if options_flow.get("pc_oi_ratio"):
+            oi_parts.append(f"P/C OI **{options_flow['pc_oi_ratio']}**")
+        if options_flow.get("iv_30d"):
+            iv_str = f"30d IV **{options_flow['iv_30d']}**"
+            if options_flow.get("iv_rank"):
+                iv_str += f" (IV Rank **{options_flow['iv_rank']}**)"
+            oi_parts.append(iv_str)
+        table_rows.append(("Options OI & IV", " · ".join(oi_parts)))
+
+    if positioning.get("RSI (14)") or positioning.get("Rel Volume"):
+        tape_parts = []
+        if positioning.get("RSI (14)"):
+            tape_parts.append(f"RSI(14) **{positioning['RSI (14)']}**")
+        if positioning.get("Rel Volume"):
+            rv = f"Rel Vol **{positioning['Rel Volume']}x**"
+            if positioning.get("Avg Volume"):
+                rv += f" (Avg {positioning['Avg Volume']})"
+            tape_parts.append(rv)
+        if positioning.get("Beta"):
+            tape_parts.append(f"Beta {positioning['Beta']}")
+        table_rows.append(("Tape / Momentum", " · ".join(tape_parts)))
+
+    analyst = sentiment.get("analyst")
+    if analyst:
+        buys = analyst["strong_buy"] + analyst["buy"]
+        sells = analyst["sell"] + analyst["strong_sell"]
+        a_str = f"**{buys} Buy** / {analyst['hold']} Hold / {sells} Sell ({analyst['period']})"
+        if positioning.get("Target Price"):
+            a_str += f" · Mean Target **${positioning['Target Price']}**"
+        table_rows.append(("Analyst Consensus", a_str))
+    elif positioning.get("Target Price"):
+        table_rows.append(("Analyst Target", f"Mean Target **${positioning['Target Price']}**"))
+
+    insider = sentiment.get("insider")
+    if insider:
+        table_rows.append(
+            (
+                "Insider Sentiment",
+                f"MSPR **{insider['mspr']:+.1f}** · Net {insider['change']:+,} shares ({insider['period']})",
+            )
+        )
+
+    table_rows.append(
+        (
+            "Headline Sentiment",
+            f"**{headline_sent['label']}** ({headline_sent['bull']} bullish / {headline_sent['neutral']} neutral / {headline_sent['bear']} bearish)",
+        )
+    )
+
+    lines.append("| Metric | Snapshot |")
+    lines.append("| :--- | :--- |")
+    for k, v in table_rows:
+        lines.append(f"| **{k}** | {v} |")
+    lines.append("")
+
+    # 2. SEC EDGAR Filings
     lines.append(f"### SEC EDGAR Filings (CIK {SEC_CIK})")
     if filings:
         week_ago = (now_utc.date() - dt.timedelta(days=7)).isoformat()
@@ -525,7 +790,7 @@ def build_markdown(
 
     lines.append("")
 
-    # 2. News & Catalysts
+    # 3. News & Catalysts
     if showing_fallback:
         lines.append(f"### Latest Headlines _(No new items in the last {LOOKBACK_HOURS}h — showing most recent)_")
     else:
@@ -572,14 +837,17 @@ def send_webhook(webhook_url: str, markdown: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Daily NBIS news & SEC EDGAR monitor")
+    parser = argparse.ArgumentParser(description="Daily NBIS positioning, flow, sentiment, SEC & news monitor")
     parser.add_argument("--output", "-o", help="Write markdown report to file")
     args = parser.parse_args()
 
     now_utc = dt.datetime.now(dt.timezone.utc)
+    positioning = fetch_finviz_positioning(TICKER)
+    options_flow = fetch_options_flow(TICKER)
+    sentiment = fetch_finnhub_sentiment(TICKER, FINNHUB_API_KEY, now_utc)
     filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
-    md = build_markdown(filings, news, now_utc)
+    md = build_markdown(positioning, options_flow, sentiment, filings, news, now_utc)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:

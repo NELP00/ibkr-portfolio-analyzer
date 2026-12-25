@@ -1,0 +1,11 @@
+bin/
+obj/
+.vs/
+*.user
+*.suo
+*.log
+TestResults/
+*.csv
+*.html
+*.json
+!appsettings*.json

@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/IbkrPortfolioAnalyzer/IbkrPortfolioAnalyzer.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IbkrPortfolioAnalyzer.Tests/IbkrPortfolioAnalyzer.Tests.csproj" />
+  </Folder>
+</Solution>

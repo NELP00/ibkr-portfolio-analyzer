@@ -28,7 +28,7 @@ USER_AGENT = (
 )
 SEC_USER_AGENT = os.getenv(
     "SEC_USER_AGENT",
-    "IbkrPortfolioAnalyzer nelp00@users.noreply.github.com",
+    "IbkrPortfolioAnalyzer contact@ibkr-analyzer.local",
 )
 
 TICKER = os.getenv("MONITOR_TICKER", "NBIS")
@@ -85,7 +85,7 @@ def http_get(url: str, timeout: int = 12, user_agent: str = USER_AGENT) -> bytes
         url,
         headers={
             "User-Agent": user_agent,
-            "Accept": "application/json, application/xml, text/xml, text/csv, */*",
+            "Accept": "application/json, application/xml, text/xml, text/html, text/csv, */*",
         },
     )
     with urllib.request.urlopen(req, timeout=timeout) as resp:
@@ -115,6 +115,17 @@ FORM_DESCRIPTIONS: dict[str, str] = {
     "S-8": "Employee Equity Plan Registration (S-8)",
 }
 
+FORM4_TX_VERBS: dict[str, str] = {
+    "P": "bought",
+    "S": "sold",
+    "A": "acquired/granted",
+    "D": "disposed",
+    "F": "withheld for tax",
+    "M": "exercised",
+    "G": "gifted",
+    "C": "converted",
+}
+
 
 def describe_sec_form(form: str, fallback_desc: str = "") -> str:
     key = form.strip().upper()
@@ -130,6 +141,174 @@ def pick_readable_sec_url(report_url: str, filing_url: str) -> str:
     if filing_url:
         return filing_url
     return report_url
+
+
+def _xml_find_text(root: ET.Element, local_name: str) -> str:
+    for elem in root.iter():
+        if elem.tag.split("}")[-1] == local_name and elem.text and elem.text.strip():
+            return elem.text.strip()
+    return ""
+
+
+def _xml_find_direct_text(parent: ET.Element, path_tags: list[str]) -> str:
+    cur: ET.Element | None = parent
+    for tag in path_tags:
+        if cur is None:
+            return ""
+        nxt = None
+        for child in cur:
+            if child.tag.split("}")[-1] == tag:
+                nxt = child
+                break
+        cur = nxt
+    return (cur.text or "").strip() if cur is not None else ""
+
+
+def _parse_float(val: str) -> float | None:
+    try:
+        return float(val.replace(",", "").replace("$", "").replace("%", "").strip())
+    except Exception:
+        return None
+
+
+def summarize_form4_xml(xml_bytes: bytes) -> str | None:
+    root = ET.fromstring(xml_bytes)
+    owner = _xml_find_text(root, "rptOwnerName")
+    role = _xml_find_text(root, "officerTitle")
+    if not role:
+        if _xml_find_text(root, "isDirector") in ("1", "true", "True"):
+            role = "Director"
+        elif _xml_find_text(root, "isTenPercentOwner") in ("1", "true", "True"):
+            role = "10% Owner"
+    actor = f"{owner} ({role})" if (owner and role) else (owner or "Insider")
+
+    totals: dict[str, dict[str, float]] = {}
+    post_shares: float | None = None
+    for elem in root.iter():
+        tag = elem.tag.split("}")[-1]
+        if tag not in ("nonDerivativeTransaction", "derivativeTransaction"):
+            continue
+        code = _xml_find_direct_text(elem, ["transactionCoding", "transactionCode"]).upper() or "T"
+        shares = _parse_float(_xml_find_direct_text(elem, ["transactionAmounts", "transactionShares", "value"]))
+        price = _parse_float(_xml_find_direct_text(elem, ["transactionAmounts", "transactionPricePerShare", "value"]))
+        post = _parse_float(_xml_find_direct_text(elem, ["postTransactionAmounts", "sharesOwnedFollowingTransaction", "value"]))
+        if post is not None:
+            post_shares = post
+        if shares:
+            bucket = totals.setdefault(code, {"shares": 0.0, "notional": 0.0, "priced_shares": 0.0})
+            bucket["shares"] += shares
+            if price is not None and price > 0:
+                bucket["notional"] += shares * price
+                bucket["priced_shares"] += shares
+
+    if not totals:
+        return f"{actor} — ownership/equity report (no open-market share count listed)"
+
+    parts: list[str] = []
+    for code, stats in totals.items():
+        verb = FORM4_TX_VERBS.get(code, f"transacted ({code})")
+        sh_str = f"{stats['shares']:,.0f} shares"
+        if stats["priced_shares"] > 0:
+            avg_px = stats["notional"] / stats["priced_shares"]
+            parts.append(f"{verb} {sh_str} @ ${avg_px:,.2f} (~${stats['notional']:,.0f})")
+        else:
+            parts.append(f"{verb} {sh_str}")
+
+    summary = f"{actor} " + "; ".join(parts)
+    if post_shares is not None:
+        summary += f" (holds {post_shares:,.0f} shares after)"
+    return summary
+
+
+def summarize_13g_xml(xml_bytes: bytes) -> str | None:
+    root = ET.fromstring(xml_bytes)
+    holder = _xml_find_text(root, "reportingPersonName") or _xml_find_text(root, "filingPersonName")
+    if holder:
+        holder = " ".join(holder.splitlines()[0].split()).rstrip(";")
+    shares = _parse_float(
+        _xml_find_text(root, "reportingPersonBeneficiallyOwnedAggregateNumberOfShares")
+        or _xml_find_text(root, "amountBeneficiallyOwned")
+    )
+    pct = _parse_float(_xml_find_text(root, "classPercent"))
+    event_date = _xml_find_text(root, "eventDateRequiresFilingThisStatement")
+
+    if not holder and shares is None:
+        return None
+    details: list[str] = []
+    if shares is not None:
+        details.append(f"{shares:,.0f} shares")
+    if pct is not None:
+        details.append(f"{pct:.1f}% stake")
+    stake_str = " (" + ", ".join(details) + ")" if details else ""
+    date_str = f" as of {event_date}" if event_date else ""
+    return f"{holder or 'Shareholder'} disclosed passive stake{stake_str}{date_str}"
+
+
+def summarize_form144_xml(xml_bytes: bytes) -> str | None:
+    root = ET.fromstring(xml_bytes)
+    seller = _xml_find_text(root, "nameOfPersonForWhoseAccountTheSecuritiesAreToBeSold")
+    role = _xml_find_text(root, "relationshipToIssuer")
+    units = _parse_float(_xml_find_text(root, "noOfUnitsSold"))
+    mkt_val = _parse_float(_xml_find_text(root, "aggregateMarketValue"))
+    sale_date = _xml_find_text(root, "approxSaleDate")
+    plan_date = _xml_find_text(root, "planAdoptionDate")
+
+    actor = f"{seller} ({role})" if (seller and role) else (seller or "Insider")
+    parts: list[str] = []
+    if units is not None:
+        parts.append(f"{units:,.0f} shares")
+    if mkt_val is not None:
+        parts.append(f"~${mkt_val:,.0f}")
+    amt_str = " (" + ", ".join(parts) + ")" if parts else ""
+    date_str = f" around {sale_date}" if sale_date else ""
+    plan_str = " [10b5-1 plan]" if plan_date else ""
+    return f"{actor} filed notice to sell{amt_str}{date_str}{plan_str}"
+
+
+def summarize_html_filing(html_bytes: bytes) -> str | None:
+    text = html_bytes[:50000].decode("utf-8", errors="replace")
+    text = re.sub(r"<(script|style)[^>]*>.*?</\1>", " ", text, flags=re.IGNORECASE | re.DOTALL)
+    text = re.sub(r"<[^>]+>", "\n", text)
+    text = re.sub(r"&nbsp;|&#160;", " ", text)
+    text = re.sub(r"&amp;", "&", text)
+    text = re.sub(r"&quot;", '"', text)
+
+    boilerplate = re.compile(
+        r"^(united states|securities and exchange commission|washington,\s*d\.?c\.?|form\s+[0-9a-z\-]+|report of foreign|pursuant to rule|for the month of|commission file|nebius group|burgerweeshuispad|amsterdam|netherlands|indicate by check|table of contents|exhibit\s+\d|signature)",
+        re.IGNORECASE,
+    )
+    for raw_line in text.splitlines():
+        line = " ".join(raw_line.split())
+        if len(line) < 35 or len(line) > 300:
+            continue
+        if boilerplate.search(line):
+            continue
+        return line[:180] + ("..." if len(line) > 180 else "")
+    return None
+
+
+def summarize_sec_filing(form: str, report_url: str) -> str:
+    """Download and extract a concise plain-English summary of an SEC filing."""
+    fallback = describe_sec_form(form)
+    if not report_url:
+        return fallback
+    try:
+        raw = http_get(report_url, timeout=10, user_agent=SEC_USER_AGENT)
+        form_up = form.strip().upper()
+        if report_url.lower().endswith(".xml"):
+            if form_up.startswith("4"):
+                return summarize_form4_xml(raw) or fallback
+            if "13G" in form_up or "13D" in form_up:
+                return summarize_13g_xml(raw) or fallback
+            if form_up.startswith("144"):
+                return summarize_form144_xml(raw) or fallback
+        elif report_url.lower().endswith((".htm", ".html")):
+            snippet = summarize_html_filing(raw)
+            if snippet:
+                return f"{fallback}: {snippet}"
+    except Exception as exc:
+        print(f"[warn] Could not summarize SEC filing ({form}): {exc}", file=sys.stderr)
+    return fallback
 
 
 def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -152,11 +331,12 @@ def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list
             filing_url = (entry.get("filingUrl") or "").strip()
             best_url = pick_readable_sec_url(report_url, filing_url)
             if form and best_url:
+                summary = summarize_sec_filing(form, report_url)
                 filings.append(
                     {
                         "form": form,
                         "date": filed,
-                        "description": describe_sec_form(form),
+                        "description": summary,
                         "url": best_url,
                     }
                 )
@@ -188,11 +368,12 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
             report_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{doc}" if doc else ""
             best_url = pick_readable_sec_url(report_url, index_url)
             desc = (descriptions[idx] if idx < len(descriptions) else "").strip()
+            summary = summarize_sec_filing(forms[idx], report_url) if report_url else describe_sec_form(forms[idx], desc)
             filings.append(
                 {
                     "form": forms[idx],
                     "date": filing_dates[idx],
-                    "description": describe_sec_form(forms[idx], desc),
+                    "description": summary,
                     "url": best_url,
                 }
             )

@@ -1,9 +1,9 @@
-name: FedWatch Weekly Monitor
+name: FedWatch Daily Monitor
 
 on:
   schedule:
-    # Runs weekly every Monday at 00:30 UTC (08:30 AM Hong Kong Time)
-    - cron: '30 0 * * 1'
+    # Runs daily at 00:25 UTC (08:25 AM Hong Kong Time)
+    - cron: '25 0 * * *'
   workflow_dispatch:
 
 permissions:
@@ -22,7 +22,7 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Generate FedWatch weekly briefing
+      - name: Generate FedWatch daily briefing
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
@@ -33,7 +33,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          ISSUE_TITLE="FedWatch & US Rates Weekly Monitor"
+          ISSUE_TITLE="FedWatch & US Rates Daily Monitor"
           ISSUE_NUM=$(gh issue list \
             --state open \
             --search "\"$ISSUE_TITLE\" in:title" \
@@ -44,7 +44,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated weekly briefing thread for **FedWatch FOMC rate probabilities**, **US Treasury yield curve**, and **Federal Reserve macro headlines**. Subscribe to this issue to receive weekly updates every Monday at 8:30 AM HKT.")
+              --body "Automated daily briefing thread for **FedWatch FOMC rate probabilities**, **US Treasury yield curve**, and **Federal Reserve macro headlines**. Subscribe to this issue to receive daily updates at 8:25 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 

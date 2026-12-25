@@ -242,7 +242,7 @@ def build_markdown(
     now_hkt = now_utc.astimezone(hkt)
 
     lines: list[str] = [
-        f"## FedWatch & US Rates Weekly Briefing — {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}",
+        f"## FedWatch & US Rates Daily Briefing — {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}",
         "",
     ]
 
@@ -282,7 +282,7 @@ def build_markdown(
         lines.append("_US Treasury yields temporarily unavailable._")
     lines.append("")
 
-    # 3. Top Weekly Fed & Rates Headlines
+    # 3. Top Fed & Rates Headlines
     lines.append("### Top Fed & Rates Headlines (Last 7 Days)")
     if news:
         for item in news:
@@ -293,7 +293,7 @@ def build_markdown(
 
     lines.append("")
     lines.append("---")
-    lines.append("_Automated weekly monitor via GitHub Actions (`scripts/monitor_fedwatch.py`)._")
+    lines.append("_Automated daily monitor via GitHub Actions (`scripts/monitor_fedwatch.py`)._")
     return "\n".join(lines) + "\n"
 
 

@@ -13,3 +13,6 @@ TestResults/
 # Python
 __pycache__/
 *.py[cod]
+
+# Track public GPU rental history CSV
+!data/gpu-rent-history.csv

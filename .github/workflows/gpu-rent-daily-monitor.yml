@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
@@ -22,12 +22,27 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Generate GPU rental pricing briefing
+      - name: Generate GPU rental pricing briefing & trend chart
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          python3 scripts/monitor_gpu_rent.py --output gpu-rent-digest.md
+          CHART_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/data/gpu-rent-trend.svg"
+          python3 scripts/monitor_gpu_rent.py \
+            --output gpu-rent-digest.md \
+            --history data/gpu-rent-history.csv \
+            --chart data/gpu-rent-trend.svg \
+            --chart-url "$CHART_URL"
           cat gpu-rent-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit updated history CSV and SVG trend chart
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/gpu-rent-history.csv data/gpu-rent-trend.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Update GPU rental history & trend chart [skip ci]"
+            git push
+          fi
 
       - name: Post briefing to rolling GitHub Issue
         env:
@@ -44,7 +59,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for **Cloud GPU Rental Pricing** (B300, B200, H200, H100, A100, L40S across Nebius AI Cloud, RunPod, and Vast.ai spot). Subscribe to this issue to receive daily updates at 8:20 AM HKT.")
+              --body "Automated daily briefing thread for **Cloud GPU Rental Pricing** (B300, B200, H200, H100, A100, L40S across Nebius AI Cloud, RunPod, and Vast.ai spot) with daily trend chart. Subscribe to this issue to receive daily updates at 8:20 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 

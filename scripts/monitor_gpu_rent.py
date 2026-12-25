@@ -3,12 +3,14 @@
 
 Uses Python standard library only (no external pip dependencies required).
 Tracks hourly $/GPU-hr rates for B300, B200, H200, H100, A100, and L40S across
-Nebius AI Cloud (direct), RunPod (Secure & Community), and Vast.ai (live spot marketplace).
+Nebius AI Cloud (direct), RunPod (Secure & Community), and Vast.ai (live spot marketplace),
+persists daily history to CSV, and generates a vector SVG trend chart.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import email.utils
 import json
@@ -19,12 +21,39 @@ import sys
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 
 USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+HISTORY_COLUMNS = [
+    "date",
+    "nebius_b300",
+    "nebius_b200",
+    "nebius_h200",
+    "nebius_h100",
+    "runpod_b300",
+    "runpod_b200",
+    "runpod_h200",
+    "runpod_h100",
+    "vast_b300",
+    "vast_b200",
+    "vast_h200",
+    "vast_h100",
+]
+
+CHART_SERIES = [
+    ("nebius_b300", "Nebius B300", "#7c3aed", False),
+    ("nebius_b200", "Nebius B200", "#2563eb", False),
+    ("nebius_h200", "Nebius H200", "#0891b2", False),
+    ("nebius_h100", "Nebius H100", "#059669", False),
+    ("vast_b200", "Vast Spot B200", "#f59e0b", True),
+    ("vast_h200", "Vast Spot H200", "#ea580c", True),
+    ("vast_h100", "Vast Spot H100", "#dc2626", True),
+]
 
 
 def http_request(
@@ -142,7 +171,6 @@ def fetch_vast_spot_prices() -> dict[str, dict[str, Any]]:
             if num_gpus <= 0 or dph is None or float(dph) <= 0:
                 continue
             per_gpu = float(dph) / num_gpus
-            # Ignore extreme outliers / mispriced hosts
             if per_gpu < 0.20 or per_gpu > 25.0:
                 continue
             for key, aliases in gpu_groups.items():
@@ -195,6 +223,160 @@ def fetch_gpu_pricing_news(limit: int = 5) -> list[dict[str, Any]]:
     return items[:limit]
 
 
+def _fmt_csv_val(val: float | None) -> str:
+    return f"{val:.2f}" if val is not None else ""
+
+
+def update_history_csv(
+    history_path: Path,
+    date_str: str,
+    nebius: dict[str, dict[str, float | None]],
+    runpod: dict[str, dict[str, float | None]],
+    vast: dict[str, dict[str, Any]],
+) -> list[dict[str, str]]:
+    """Load existing CSV history, upsert today's row, and save sorted by date."""
+    rows_by_date: dict[str, dict[str, str]] = {}
+    if history_path.exists():
+        with history_path.open("r", encoding="utf-8", newline="") as f:
+            for r in csv.DictReader(f):
+                d = (r.get("date") or "").strip()
+                if d:
+                    rows_by_date[d] = {col: r.get(col, "") for col in HISTORY_COLUMNS}
+
+    today_row = {
+        "date": date_str,
+        "nebius_b300": _fmt_csv_val(nebius.get("B300", {}).get("on_demand")),
+        "nebius_b200": _fmt_csv_val(nebius.get("B200", {}).get("on_demand")),
+        "nebius_h200": _fmt_csv_val(nebius.get("H200 SXM", {}).get("on_demand")),
+        "nebius_h100": _fmt_csv_val(nebius.get("H100 SXM", {}).get("on_demand")),
+        "runpod_b300": _fmt_csv_val(runpod.get("B300", {}).get("secure")),
+        "runpod_b200": _fmt_csv_val(runpod.get("B200", {}).get("secure")),
+        "runpod_h200": _fmt_csv_val(runpod.get("H200 SXM", {}).get("secure")),
+        "runpod_h100": _fmt_csv_val(runpod.get("H100 SXM", {}).get("secure")),
+        "vast_b300": _fmt_csv_val(vast.get("B300", {}).get("median")),
+        "vast_b200": _fmt_csv_val(vast.get("B200", {}).get("median")),
+        "vast_h200": _fmt_csv_val(vast.get("H200 SXM", {}).get("median")),
+        "vast_h100": _fmt_csv_val(vast.get("H100 SXM", {}).get("median")),
+    }
+    rows_by_date[date_str] = today_row
+    sorted_rows = [rows_by_date[d] for d in sorted(rows_by_date.keys())]
+
+    history_path.parent.mkdir(parents=True, exist_ok=True)
+    with history_path.open("w", encoding="utf-8", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=HISTORY_COLUMNS)
+        writer.writeheader()
+        writer.writerows(sorted_rows)
+
+    return sorted_rows
+
+
+def generate_trend_svg(rows: list[dict[str, str]], svg_path: Path, max_days: int = 90) -> None:
+    """Generate a clean, self-contained vector SVG trend chart of hourly GPU rental rates."""
+    recent = rows[-max_days:]
+    dates = [r["date"] for r in recent]
+    n = len(dates)
+
+    width, height = 880, 400
+    pad_l, pad_r, pad_t, pad_b = 64, 175, 52, 52
+    plot_w = width - pad_l - pad_r
+    plot_h = height - pad_t - pad_b
+
+    # Determine Y-axis bounds
+    all_vals: list[float] = []
+    series_points: list[tuple[str, str, str, bool, list[tuple[int, float]]]] = []
+    for col, label, color, dashed in CHART_SERIES:
+        pts: list[tuple[int, float]] = []
+        for idx, r in enumerate(recent):
+            raw = (r.get(col) or "").strip()
+            if raw:
+                try:
+                    v = float(raw)
+                    pts.append((idx, v))
+                    all_vals.append(v)
+                except ValueError:
+                    pass
+        if pts:
+            series_points.append((col, label, color, dashed, pts))
+
+    y_max = max(all_vals) if all_vals else 10.0
+    y_top = max(2.0, float(int(y_max) + 2))
+    y_min = 0.0
+
+    def x_pos(i: int) -> float:
+        if n <= 1:
+            return pad_l + plot_w / 2.0
+        return pad_l + (i / (n - 1)) * plot_w
+
+    def y_pos(val: float) -> float:
+        return pad_t + plot_h - ((val - y_min) / (y_top - y_min)) * plot_h
+
+    svg: list[str] = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" width="{width}" height="{height}" font-family="-apple-system, BlinkMacSystemFont, \'Segoe UI\', Roboto, sans-serif">',
+        f'  <rect width="{width}" height="{height}" rx="12" fill="#0f172a"/>',
+        f'  <text x="{pad_l}" y="28" fill="#f8fafc" font-size="16" font-weight="700">Cloud GPU Rental Price Trend ($/GPU-hr)</text>',
+        f'  <text x="{width - 20}" y="28" fill="#94a3b8" font-size="11" text-anchor="end">Updated {dates[-1] if dates else "N/A"} · {n}d history</text>',
+    ]
+
+    # Horizontal gridlines & Y ticks
+    y_steps = 5
+    for step in range(y_steps + 1):
+        val = y_min + (y_top - y_min) * (step / y_steps)
+        yp = y_pos(val)
+        svg.append(f'  <line x1="{pad_l}" y1="{yp:.1f}" x2="{pad_l + plot_w}" y2="{yp:.1f}" stroke="#1e293b" stroke-width="1"/>')
+        svg.append(f'  <text x="{pad_l - 10}" y="{yp + 4:.1f}" fill="#94a3b8" font-size="11" text-anchor="end">${val:.2f}</text>')
+
+    # Plot axes
+    svg.append(f'  <line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{pad_t + plot_h}" stroke="#334155" stroke-width="1.2"/>')
+    svg.append(f'  <line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{pad_l + plot_w}" y2="{pad_t + plot_h}" stroke="#334155" stroke-width="1.2"/>')
+
+    # X-axis date ticks (up to 6 evenly spaced labels)
+    if n == 1:
+        tick_indices = [0]
+    else:
+        max_ticks = min(6, n)
+        tick_indices = sorted({round(i * (n - 1) / (max_ticks - 1)) for i in range(max_ticks)})
+    for idx in tick_indices:
+        xp = x_pos(idx)
+        d_lbl = dates[idx][5:] if len(dates[idx]) >= 10 else dates[idx]
+        svg.append(f'  <line x1="{xp:.1f}" y1="{pad_t + plot_h}" x2="{xp:.1f}" y2="{pad_t + plot_h + 5}" stroke="#475569" stroke-width="1"/>')
+        svg.append(f'  <text x="{xp:.1f}" y="{pad_t + plot_h + 20}" fill="#94a3b8" font-size="11" text-anchor="middle">{d_lbl}</text>')
+
+    # Series lines, points & right-hand legend
+    legend_x = pad_l + plot_w + 18
+    legend_y = pad_t + 14
+    for s_idx, (_col, label, color, dashed, pts) in enumerate(series_points):
+        dash_attr = ' stroke-dasharray="5,4"' if dashed else ""
+        if len(pts) >= 2:
+            poly = " ".join(f"{x_pos(i):.1f},{y_pos(v):.1f}" for i, v in pts)
+            svg.append(f'  <polyline fill="none" stroke="{color}" stroke-width="2.4"{dash_attr} points="{poly}"/>')
+        # Draw dots (all points if <= 15 days, else only latest point)
+        dot_pts = pts if n <= 15 else [pts[-1]]
+        for i, v in dot_pts:
+            svg.append(f'  <circle cx="{x_pos(i):.1f}" cy="{y_pos(v):.1f}" r="3.6" fill="{color}" stroke="#0f172a" stroke-width="1.2"/>')
+
+        # Legend entry with latest price
+        ly = legend_y + s_idx * 26
+        last_val = pts[-1][1]
+        svg.append(f'  <line x1="{legend_x}" y1="{ly}" x2="{legend_x + 18}" y2="{ly}" stroke="{color}" stroke-width="2.6"{dash_attr}/>')
+        svg.append(f'  <text x="{legend_x + 24}" y="{ly + 4}" fill="#e2e8f0" font-size="11" font-weight="600">{label}</text>')
+        svg.append(f'  <text x="{width - 14}" y="{ly + 4}" fill="#cbd5e1" font-size="11" text-anchor="end">${last_val:.2f}</text>')
+
+    if n == 1:
+        svg.append(
+            f'  <text x="{pad_l + plot_w / 2:.1f}" y="{height - 12}" fill="#64748b" font-size="11" text-anchor="middle">'
+            "Day 1 baseline recorded — trend lines will build automatically with each daily run</text>"
+        )
+    else:
+        svg.append(
+            f'  <text x="{pad_l + plot_w / 2:.1f}" y="{height - 12}" fill="#64748b" font-size="11" text-anchor="middle">'
+            "Solid: Nebius AI Cloud On-Demand · Dashed: Vast.ai Verified Spot Median</text>"
+        )
+
+    svg.append("</svg>\n")
+    svg_path.parent.mkdir(parents=True, exist_ok=True)
+    svg_path.write_text("\n".join(svg), encoding="utf-8")
+
+
 def _fmt_px(val: float | None) -> str:
     return f"${val:.2f}" if val is not None else "—"
 
@@ -204,7 +386,9 @@ def build_markdown(
     runpod: dict[str, dict[str, float | None]],
     vast: dict[str, dict[str, Any]],
     news: list[dict[str, Any]],
+    history_rows: list[dict[str, str]],
     now_utc: dt.datetime,
+    chart_url: str | None = None,
 ) -> str:
     hkt = dt.timezone(dt.timedelta(hours=8))
     now_hkt = now_utc.astimezone(hkt)
@@ -212,10 +396,20 @@ def build_markdown(
     lines: list[str] = [
         f"## Cloud GPU Rental Pricing Briefing — {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}",
         "",
-        "### Hourly GPU Rental Rates ($/GPU-hr)",
-        "| GPU | Nebius On-Demand | Nebius Spot | RunPod Secure | RunPod Comm. | Vast.ai Spot Median (Min) | Vast.ai Avail GPUs |",
-        "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
     ]
+
+    if chart_url:
+        lines.append(f"### Price Trend ({len(history_rows)}d History)")
+        lines.append(f"![Cloud GPU Rental Price Trend]({chart_url})")
+        lines.append("")
+
+    lines.extend(
+        [
+            "### Hourly GPU Rental Rates ($/GPU-hr)",
+            "| GPU | Nebius On-Demand | Nebius Spot | RunPod Secure | RunPod Comm. | Vast.ai Spot Median (Min) | Vast.ai Avail GPUs |",
+            "| :--- | ---: | ---: | ---: | ---: | ---: | ---: |",
+        ]
+    )
 
     order = ["B300", "B200", "H200 SXM", "H100 SXM", "H100 PCIe", "A100 SXM", "L40S"]
     for gpu in order:
@@ -282,14 +476,29 @@ def send_webhook(webhook_url: str, markdown: str) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Daily cloud GPU rental pricing monitor")
     parser.add_argument("--output", "-o", help="Write markdown report to file")
+    parser.add_argument("--history", default="data/gpu-rent-history.csv", help="CSV history file path")
+    parser.add_argument("--chart", default="data/gpu-rent-trend.svg", help="Output SVG trend chart path")
+    parser.add_argument("--chart-url", default="", help="Optional raw GitHub URL for embedding the SVG chart")
     args = parser.parse_args()
 
     now_utc = dt.datetime.now(dt.timezone.utc)
+    hkt = dt.timezone(dt.timedelta(hours=8))
+    date_str = now_utc.astimezone(hkt).date().isoformat()
+
     nebius = fetch_nebius_prices()
     runpod = fetch_runpod_prices()
     vast = fetch_vast_spot_prices()
     news = fetch_gpu_pricing_news(limit=5)
-    md = build_markdown(nebius, runpod, vast, news, now_utc)
+
+    history_rows = update_history_csv(Path(args.history), date_str, nebius, runpod, vast)
+    generate_trend_svg(history_rows, Path(args.chart))
+
+    chart_url = args.chart_url.strip() or None
+    if chart_url:
+        sep = "&" if "?" in chart_url else "?"
+        chart_url = f"{chart_url}{sep}v={date_str}"
+
+    md = build_markdown(nebius, runpod, vast, news, history_rows, now_utc, chart_url=chart_url)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:

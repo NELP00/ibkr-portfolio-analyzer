@@ -32,6 +32,7 @@ SEC_USER_AGENT = os.getenv(
 )
 
 TICKER = os.getenv("MONITOR_TICKER", "NBIS")
+COMPANY_NAME = os.getenv("COMPANY_NAME", "Nebius Group")
 SEC_CIK = os.getenv("SEC_CIK", "0001513845").zfill(10)
 LOOKBACK_HOURS = int(os.getenv("NEWS_LOOKBACK_HOURS", "36"))
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "").strip()
@@ -47,14 +48,14 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "CAPACITY / DC",
         re.compile(
-            r"\b(data\s*center|capacity|megawatt|gigawatt|\bmw\b|\bgw\b|vineland|missouri|alabama|finland|pennsylvania|delay|buildout|capex|cluster|gpu|blackwell|rubin)\b",
+            r"\b(data\s*center|capacity|megawatt|gigawatt|\bmw\b|\bgw\b|vineland|missouri|alabama|finland|pennsylvania|west\s*texas|delay|buildout|capex|cluster|gpu|blackwell|rubin|microgrid|bridge\s*power|onsite\s*power|natural\s*gas|generator|ercot|grid)\b",
             re.IGNORECASE,
         ),
     ),
     (
         "CONTRACTS",
         re.compile(
-            r"\b(microsoft|meta|nvidia|cloudflare|contract|agreement|deal|partnership|backlog|rpo|sovereign|customer)\b",
+            r"\b(microsoft|meta|nvidia|cloudflare|utility|contract|agreement|deal|partnership|backlog|rpo|sovereign|customer|supply\s*agreement)\b",
             re.IGNORECASE,
         ),
     ),
@@ -68,14 +69,14 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "FINANCING",
         re.compile(
-            r"\b(financing|debt|bond|convertible|prepayment|offering|dilution|credit\s*facility|asset-backed|loan|capital\s*raise)\b",
+            r"\b(financing|debt|bond|convertible|prepayment|offering|dilution|credit\s*facility|asset-backed|loan|capital\s*raise|ipo)\b",
             re.IGNORECASE,
         ),
     ),
 ]
 
 NOISE_PATTERN = re.compile(
-    r"([A-Z]{2,5}\d{6}[CP]\d{8}|interactive\s+stock\s+chart|stock\s+price,\s*news,\s*quote\s*&\s*history|2x\s+(long|short)\s+nbis\s+daily\s+etf|options\s+chain)",
+    r"([A-Z]{2,5}\d{6}[CP]\d{8}|interactive\s+stock\s+chart|stock\s+price,\s*news,\s*quote\s*&\s*history|2x\s+(long|short)\s+[a-z0-9]+\s+daily\s+etf|options\s+chain)",
     re.IGNORECASE,
 )
 
@@ -93,6 +94,12 @@ def http_get(url: str, timeout: int = 12, user_agent: str = USER_AGENT) -> bytes
 
 
 FORM_DESCRIPTIONS: dict[str, str] = {
+    "8-K": "Current Report / Material Event (8-K)",
+    "8-K/A": "Current Report Amendment (8-K/A)",
+    "10-Q": "Quarterly Report (10-Q)",
+    "10-Q/A": "Quarterly Report Amendment (10-Q/A)",
+    "10-K": "Annual Report (10-K)",
+    "10-K/A": "Annual Report Amendment (10-K/A)",
     "6-K": "Current Report / Material Event (6-K)",
     "20-F": "Annual Report (20-F)",
     "20-F/A": "Annual Report Amendment (20-F/A)",
@@ -109,8 +116,11 @@ FORM_DESCRIPTIONS: dict[str, str] = {
     "SC 13D/A": "Activist >=5% Shareholder Update (13D/A)",
     "SCHEDULE 13D": "Activist >=5% Shareholder Filing (13D)",
     "SCHEDULE 13D/A": "Activist >=5% Shareholder Update (13D/A)",
+    "S-1": "Registration Statement (S-1)",
+    "S-1/A": "Registration Statement Amendment (S-1/A)",
     "F-3": "Shelf Registration Statement (F-3)",
     "F-3ASR": "Automatic Shelf Registration (F-3ASR)",
+    "424B4": "Final Prospectus (424B4)",
     "424B5": "Prospectus / Offering Supplement (424B5)",
     "S-8": "Employee Equity Plan Registration (S-8)",
 }
@@ -457,9 +467,10 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
     all_items.extend(fetch_finnhub_news(ticker, FINNHUB_API_KEY, now_utc))
 
     # 2. Free public RSS feeds
+    query = f'{ticker} OR "{COMPANY_NAME}" when:3d' if COMPANY_NAME else f"{ticker} when:3d"
     feeds = [
         (
-            f"https://news.google.com/rss/search?q={urllib.parse.quote(ticker + ' OR \"Nebius Group\" when:3d')}&hl=en-US&gl=US&ceid=US:en",
+            f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en",
             "Google News",
         ),
         (

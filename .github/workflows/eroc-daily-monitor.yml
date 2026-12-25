@@ -31,7 +31,7 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          python3 scripts/monitor_nbis.py --output eroc-digest.md
+          python3 scripts/monitor_stock.py --output eroc-digest.md
           cat eroc-digest.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post briefing to rolling GitHub Issue

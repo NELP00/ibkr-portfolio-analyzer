@@ -25,12 +25,13 @@ jobs:
       - name: Generate NBIS daily briefing
         env:
           MONITOR_TICKER: NBIS
+          COMPANY_NAME: 'Nebius Group'
           SEC_CIK: '0001513845'
           NEWS_LOOKBACK_HOURS: '36'
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          python3 scripts/monitor_nbis.py --output nbis-digest.md
+          python3 scripts/monitor_stock.py --output nbis-digest.md
           cat nbis-digest.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post briefing to rolling GitHub Issue

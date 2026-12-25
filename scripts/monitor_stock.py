@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Daily Nebius Group (NBIS) SEC EDGAR filings and news catalyst monitor.
+"""Daily stock positioning, options flow, sentiment, SEC EDGAR filings, and news monitor.
 
 Uses Python standard library only (no external pip dependencies required).
+Configurable via env vars (MONITOR_TICKER, COMPANY_NAME, SEC_CIK, NEWS_LOOKBACK_HOURS).
 Optional env vars:
-  FINNHUB_API_KEY   - Free Finnhub API key for reliable SEC filings + structured company news
+  FINNHUB_API_KEY   - Free Finnhub API key for reliable SEC filings, analyst/insider sentiment & company news
   ALERT_WEBHOOK_URL - Optional Discord/Slack webhook URL for push alerts
 """
 
@@ -829,7 +830,7 @@ def build_markdown(
 
     lines.append("")
     lines.append("---")
-    lines.append("_Automated daily monitor via GitHub Actions (`scripts/monitor_nbis.py`)._")
+    lines.append("_Automated daily monitor via GitHub Actions (`scripts/monitor_stock.py`)._")
     return "\n".join(lines) + "\n"
 
 
@@ -848,7 +849,7 @@ def send_webhook(webhook_url: str, markdown: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Daily NBIS positioning, flow, sentiment, SEC & news monitor")
+    parser = argparse.ArgumentParser(description="Daily stock positioning, flow, sentiment, SEC & news monitor")
     parser.add_argument("--output", "-o", help="Write markdown report to file")
     args = parser.parse_args()
 

@@ -200,8 +200,40 @@ def fetch_quote(ticker: str) -> dict[str, Any] | None:
     )
 
 
-def fetch_sec_filings(cik: str, limit: int = 5) -> list[dict[str, Any]]:
-    """Fetch recent SEC EDGAR filings (6-K, 20-F, F-3, etc.) from data.sec.gov."""
+def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Fetch official SEC filings via Finnhub free API (avoids SEC cloud-IP 403 blocks)."""
+    if not api_key:
+        return []
+    url = (
+        f"https://finnhub.io/api/v1/stock/filings?symbol={urllib.parse.quote(ticker)}"
+        f"&token={urllib.parse.quote(api_key)}"
+    )
+    try:
+        data = json.loads(http_get(url, timeout=15).decode("utf-8"))
+        if not isinstance(data, list):
+            return []
+        filings: list[dict[str, Any]] = []
+        for entry in data[:limit]:
+            form = (entry.get("form") or "").strip()
+            filed = (entry.get("filedDate") or "").strip()[:10]
+            filing_url = (entry.get("reportUrl") or entry.get("filingUrl") or "").strip()
+            if form and filing_url:
+                filings.append(
+                    {
+                        "form": form,
+                        "date": filed,
+                        "description": form,
+                        "url": filing_url,
+                    }
+                )
+        return filings
+    except Exception as exc:
+        print(f"[warn] Finnhub SEC filings unavailable: {exc}", file=sys.stderr)
+        return []
+
+
+def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
+    """Fallback: fetch recent SEC EDGAR filings directly from data.sec.gov."""
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
     try:
         data = json.loads(http_get(url, timeout=15, user_agent=SEC_USER_AGENT).decode("utf-8"))
@@ -236,6 +268,10 @@ def fetch_sec_filings(cik: str, limit: int = 5) -> list[dict[str, Any]]:
     except Exception as exc:
         print(f"[warn] SEC EDGAR filings unavailable: {exc}", file=sys.stderr)
         return []
+
+
+def fetch_sec_filings(ticker: str, cik: str, limit: int = 5) -> list[dict[str, Any]]:
+    return fetch_sec_filings_finnhub(ticker, FINNHUB_API_KEY, limit=limit) or fetch_sec_filings_edgar(cik, limit=limit)
 
 
 def fetch_finnhub_news(ticker: str, api_key: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
@@ -475,7 +511,7 @@ def main() -> int:
 
     now_utc = dt.datetime.now(dt.timezone.utc)
     quote = fetch_quote(TICKER)
-    filings = fetch_sec_filings(SEC_CIK, limit=5)
+    filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
     md = build_markdown(quote, filings, news, now_utc)
 

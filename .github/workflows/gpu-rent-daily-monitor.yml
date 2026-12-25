@@ -1,0 +1,51 @@
+name: GPU Rental Pricing Daily Monitor
+
+on:
+  schedule:
+    # Runs daily at 00:20 UTC (08:20 AM Hong Kong Time)
+    - cron: '20 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor-gpu-rent:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate GPU rental pricing briefing
+        env:
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python3 scripts/monitor_gpu_rent.py --output gpu-rent-digest.md
+          cat gpu-rent-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="GPU Rental Pricing Daily Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for **Cloud GPU Rental Pricing** (B300, B200, H200, H100, A100, L40S across Nebius AI Cloud, RunPod, and Vast.ai spot). Subscribe to this issue to receive daily updates at 8:20 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file gpu-rent-digest.md

@@ -523,10 +523,37 @@ BEARISH_WORDS = re.compile(
 )
 
 
+def fetch_quote_finnhub(ticker: str, api_key: str) -> dict[str, Any] | None:
+    """Fetch last price, daily change, and day range from Finnhub free API."""
+    if not api_key:
+        return None
+    url = (
+        f"https://finnhub.io/api/v1/quote?symbol={urllib.parse.quote(ticker)}"
+        f"&token={urllib.parse.quote(api_key)}"
+    )
+    try:
+        data = json.loads(http_get(url, timeout=12).decode("utf-8"))
+        price = data.get("c")
+        if not price or float(price) <= 0:
+            return None
+        return {
+            "price": float(price),
+            "change": float(data["d"]) if data.get("d") is not None else None,
+            "change_pct": float(data["dp"]) if data.get("dp") is not None else None,
+            "day_high": float(data["h"]) if data.get("h") else None,
+            "day_low": float(data["l"]) if data.get("l") else None,
+        }
+    except Exception as exc:
+        print(f"[warn] Finnhub quote unavailable: {exc}", file=sys.stderr)
+        return None
+
+
 def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
-    """Fetch short interest, ownership, RSI, and relative volume from Finviz."""
+    """Fetch price, short interest, ownership, RSI, and relative volume from Finviz."""
     url = f"https://finviz.com/quote.ashx?t={urllib.parse.quote(ticker)}"
     fields = [
+        "Price",
+        "Change",
         "Short Float",
         "Short Ratio",
         "Short Interest",
@@ -683,6 +710,7 @@ def compute_headline_sentiment(items: list[dict[str, Any]]) -> dict[str, Any]:
 
 
 def build_markdown(
+    quote: dict[str, Any] | None,
     positioning: dict[str, str],
     options_flow: dict[str, str],
     sentiment: dict[str, Any],
@@ -707,9 +735,29 @@ def build_markdown(
         "",
     ]
 
-    # 1. Positioning, Options Flow & Sentiment
-    lines.append("### Positioning, Options Flow & Sentiment")
+    # 1. Price, Positioning, Options Flow & Sentiment
+    lines.append("### Price, Positioning, Options Flow & Sentiment")
     table_rows: list[tuple[str, str]] = []
+
+    if quote:
+        px_str = f"**${quote['price']:.2f}**"
+        if quote.get("change_pct") is not None:
+            pct = quote["change_pct"]
+            sign = "+" if pct >= 0 else ""
+            if quote.get("change") is not None:
+                chg = quote["change"]
+                chg_sign = "+" if chg >= 0 else ""
+                px_str += f" (**{sign}{pct:.2f}%** / {chg_sign}${chg:.2f})"
+            else:
+                px_str += f" (**{sign}{pct:.2f}%**)"
+        if quote.get("day_low") and quote.get("day_high"):
+            px_str += f" · Day ${quote['day_low']:.2f} – ${quote['day_high']:.2f}"
+        table_rows.append(("Last Price", px_str))
+    elif positioning.get("Price"):
+        px_str = f"**${positioning['Price']}**"
+        if positioning.get("Change"):
+            px_str += f" (**{positioning['Change']}**)"
+        table_rows.append(("Last Price", px_str))
 
     if positioning.get("Short Float") or positioning.get("Short Interest"):
         si_parts = []
@@ -862,12 +910,13 @@ def main() -> int:
     args = parser.parse_args()
 
     now_utc = dt.datetime.now(dt.timezone.utc)
+    quote = fetch_quote_finnhub(TICKER, FINNHUB_API_KEY)
     positioning = fetch_finviz_positioning(TICKER)
     options_flow = fetch_options_flow(TICKER)
     sentiment = fetch_finnhub_sentiment(TICKER, FINNHUB_API_KEY, now_utc)
     filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
-    md = build_markdown(positioning, options_flow, sentiment, filings, news, now_utc)
+    md = build_markdown(quote, positioning, options_flow, sentiment, filings, news, now_utc)
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:

@@ -49,14 +49,14 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "CAPACITY / DC",
         re.compile(
-            r"\b(data\s*center|capacity|megawatt|gigawatt|\bmw\b|\bgw\b|vineland|missouri|alabama|finland|pennsylvania|west\s*texas|delay|buildout|capex|cluster|gpu|blackwell|rubin|microgrid|bridge\s*power|onsite\s*power|natural\s*gas|generator|ercot|grid)\b",
+            r"\b(data\s*center|capacity|megawatt|gigawatt|\bmw\b|\bgw\b|vineland|missouri|alabama|finland|pennsylvania|west\s*texas|delay|buildout|capex|cluster|gpu|blackwell|rubin|microgrid|bridge\s*power|onsite\s*power|natural\s*gas|generator|ercot|grid|fuel\s*cell|solid\s*oxide)\b",
             re.IGNORECASE,
         ),
     ),
     (
         "CONTRACTS",
         re.compile(
-            r"\b(microsoft|meta|nvidia|cloudflare|utility|contract|agreement|deal|partnership|backlog|rpo|sovereign|customer|supply\s*agreement)\b",
+            r"\b(microsoft|meta|nvidia|oracle|aep|cloudflare|utility|contract|agreement|deal|partnership|backlog|rpo|sovereign|customer|supply\s*agreement)\b",
             re.IGNORECASE,
         ),
     ),
@@ -468,7 +468,15 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
     all_items.extend(fetch_finnhub_news(ticker, FINNHUB_API_KEY, now_utc))
 
     # 2. Free public RSS feeds
-    query = f'{ticker} OR "{COMPANY_NAME}" when:3d' if COMPANY_NAME else f"{ticker} when:3d"
+    custom_query = os.getenv("NEWS_QUERY", "").strip()
+    if custom_query:
+        query = f"{custom_query} when:3d"
+    elif COMPANY_NAME and len(ticker) <= 2:
+        query = f'"{COMPANY_NAME}" OR "{ticker} stock" when:3d'
+    elif COMPANY_NAME:
+        query = f'{ticker} OR "{COMPANY_NAME}" when:3d'
+    else:
+        query = f'"{ticker} stock" when:3d'
     feeds = [
         (
             f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl=en-US&gl=US&ceid=US:en",

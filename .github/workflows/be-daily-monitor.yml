@@ -1,0 +1,56 @@
+name: BE Daily News Monitor
+
+on:
+  schedule:
+    # Runs daily at 00:10 UTC (08:10 AM Hong Kong Time, after US market close)
+    - cron: '10 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor-be:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate BE daily briefing
+        env:
+          MONITOR_TICKER: BE
+          COMPANY_NAME: 'Bloom Energy'
+          SEC_CIK: '0001664703'
+          NEWS_LOOKBACK_HOURS: '36'
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+        run: |
+          python3 scripts/monitor_stock.py --output be-digest.md
+          cat be-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="BE Daily News & Catalyst Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for **BE (Bloom Energy)** positioning, options flow, sentiment, SEC EDGAR filings, and news catalysts. Subscribe to this issue to receive daily notifications at 8:10 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file be-digest.md

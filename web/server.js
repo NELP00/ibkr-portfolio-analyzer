@@ -49,11 +49,11 @@ const MACRO_MONITORS = [
   {
     id: 'ai-credit',
     label: 'AI Credit',
-    subtitle: 'ORCL & CRWV 5Y CDS',
+    subtitle: 'CDS & Bond Spreads',
     category: 'macro',
     scheduleHkt: '06:30 HKT',
     issueTitle: 'AI Credit Stress Daily Monitor',
-    fallbackIssueNumber: null,
+    fallbackIssueNumber: 8,
   },
 ];
 

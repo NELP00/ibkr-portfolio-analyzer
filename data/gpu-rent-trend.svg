@@ -1,66 +1,61 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 400" width="880" height="400" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
-  <rect width="880" height="400" rx="12" fill="#0f172a"/>
-  <text x="64" y="28" fill="#f8fafc" font-size="16" font-weight="700">Cloud GPU Rental Price Trend ($/GPU-hr)</text>
-  <text x="860" y="28" fill="#94a3b8" font-size="11" text-anchor="end">Updated 2026-12-26 · 2d history</text>
-  <line x1="64" y1="348.0" x2="705" y2="348.0" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="352.0" fill="#94a3b8" font-size="11" text-anchor="end">$0.00</text>
-  <line x1="64" y1="288.8" x2="705" y2="288.8" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="292.8" fill="#94a3b8" font-size="11" text-anchor="end">$2.20</text>
-  <line x1="64" y1="229.6" x2="705" y2="229.6" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="233.6" fill="#94a3b8" font-size="11" text-anchor="end">$4.40</text>
-  <line x1="64" y1="170.4" x2="705" y2="170.4" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="174.4" fill="#94a3b8" font-size="11" text-anchor="end">$6.60</text>
-  <line x1="64" y1="111.2" x2="705" y2="111.2" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="115.2" fill="#94a3b8" font-size="11" text-anchor="end">$8.80</text>
-  <line x1="64" y1="52.0" x2="705" y2="52.0" stroke="#1e293b" stroke-width="1"/>
-  <text x="54" y="56.0" fill="#94a3b8" font-size="11" text-anchor="end">$11.00</text>
-  <line x1="64" y1="52" x2="64" y2="348" stroke="#334155" stroke-width="1.2"/>
-  <line x1="64" y1="348" x2="705" y2="348" stroke="#334155" stroke-width="1.2"/>
-  <line x1="64.0" y1="348" x2="64.0" y2="353" stroke="#475569" stroke-width="1"/>
-  <text x="64.0" y="368" fill="#94a3b8" font-size="11" text-anchor="middle">12-25</text>
-  <line x1="705.0" y1="348" x2="705.0" y2="353" stroke="#475569" stroke-width="1"/>
-  <text x="705.0" y="368" fill="#94a3b8" font-size="11" text-anchor="middle">12-26</text>
-  <polyline fill="none" stroke="#7c3aed" stroke-width="2.4" points="64.0,92.4 705.0,92.4"/>
-  <circle cx="64.0" cy="92.4" r="3.6" fill="#7c3aed" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="92.4" r="3.6" fill="#7c3aed" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="66" x2="741" y2="66" stroke="#7c3aed" stroke-width="2.6"/>
-  <text x="747" y="70" fill="#e2e8f0" font-size="11" font-weight="600">Nebius B300</text>
-  <text x="866" y="70" fill="#cbd5e1" font-size="11" text-anchor="end">$9.50</text>
-  <polyline fill="none" stroke="#2563eb" stroke-width="2.4" points="64.0,119.3 705.0,119.3"/>
-  <circle cx="64.0" cy="119.3" r="3.6" fill="#2563eb" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="119.3" r="3.6" fill="#2563eb" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="92" x2="741" y2="92" stroke="#2563eb" stroke-width="2.6"/>
-  <text x="747" y="96" fill="#e2e8f0" font-size="11" font-weight="600">Nebius B200</text>
-  <text x="866" y="96" fill="#cbd5e1" font-size="11" text-anchor="end">$8.50</text>
-  <polyline fill="none" stroke="#0891b2" stroke-width="2.4" points="64.0,202.7 705.0,202.7"/>
-  <circle cx="64.0" cy="202.7" r="3.6" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="202.7" r="3.6" fill="#0891b2" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="118" x2="741" y2="118" stroke="#0891b2" stroke-width="2.6"/>
-  <text x="747" y="122" fill="#e2e8f0" font-size="11" font-weight="600">Nebius H200</text>
-  <text x="866" y="122" fill="#cbd5e1" font-size="11" text-anchor="end">$5.40</text>
-  <polyline fill="none" stroke="#059669" stroke-width="2.4" points="64.0,226.9 705.0,226.9"/>
-  <circle cx="64.0" cy="226.9" r="3.6" fill="#059669" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="226.9" r="3.6" fill="#059669" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="144" x2="741" y2="144" stroke="#059669" stroke-width="2.6"/>
-  <text x="747" y="148" fill="#e2e8f0" font-size="11" font-weight="600">Nebius H100</text>
-  <text x="866" y="148" fill="#cbd5e1" font-size="11" text-anchor="end">$4.50</text>
-  <polyline fill="none" stroke="#f59e0b" stroke-width="2.4" stroke-dasharray="5,4" points="64.0,146.2 705.0,143.2"/>
-  <circle cx="64.0" cy="146.2" r="3.6" fill="#f59e0b" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="143.2" r="3.6" fill="#f59e0b" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="170" x2="741" y2="170" stroke="#f59e0b" stroke-width="2.6" stroke-dasharray="5,4"/>
-  <text x="747" y="174" fill="#e2e8f0" font-size="11" font-weight="600">Vast Spot B200</text>
-  <text x="866" y="174" fill="#cbd5e1" font-size="11" text-anchor="end">$7.61</text>
-  <polyline fill="none" stroke="#ea580c" stroke-width="2.4" stroke-dasharray="5,4" points="64.0,234.7 705.0,240.1"/>
-  <circle cx="64.0" cy="234.7" r="3.6" fill="#ea580c" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="240.1" r="3.6" fill="#ea580c" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="196" x2="741" y2="196" stroke="#ea580c" stroke-width="2.6" stroke-dasharray="5,4"/>
-  <text x="747" y="200" fill="#e2e8f0" font-size="11" font-weight="600">Vast Spot H200</text>
-  <text x="866" y="200" fill="#cbd5e1" font-size="11" text-anchor="end">$4.01</text>
-  <polyline fill="none" stroke="#dc2626" stroke-width="2.4" stroke-dasharray="5,4" points="64.0,270.8 705.0,279.4"/>
-  <circle cx="64.0" cy="270.8" r="3.6" fill="#dc2626" stroke="#0f172a" stroke-width="1.2"/>
-  <circle cx="705.0" cy="279.4" r="3.6" fill="#dc2626" stroke="#0f172a" stroke-width="1.2"/>
-  <line x1="723" y1="222" x2="741" y2="222" stroke="#dc2626" stroke-width="2.6" stroke-dasharray="5,4"/>
-  <text x="747" y="226" fill="#e2e8f0" font-size="11" font-weight="600">Vast Spot H100</text>
-  <text x="866" y="226" fill="#cbd5e1" font-size="11" text-anchor="end">$2.55</text>
-  <text x="384.5" y="388" fill="#64748b" font-size="11" text-anchor="middle">Solid: Nebius AI Cloud On-Demand · Dashed: Vast.ai Verified Spot Median</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 390" width="880" height="390" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <rect width="880" height="390" rx="12" fill="#0f172a" stroke="#1e293b" stroke-width="1"/>
+  <text x="62" y="28" fill="#f8fafc" font-size="16" font-weight="700">Cloud GPU Rental Market Index Trend ($/GPU-hr)</text>
+  <text x="62" y="44" fill="#94a3b8" font-size="11">Window: 2025-01 to 2026-12-26 (24 pts) · On-Demand SXM Index (13–20+ Clouds) vs. Nebius</text>
+  <line x1="62" y1="338.0" x2="670" y2="338.0" stroke="#1e293b" stroke-width="1"/>
+  <text x="52" y="342.0" fill="#94a3b8" font-size="11" text-anchor="end">$0</text>
+  <line x1="62" y1="281.6" x2="670" y2="281.6" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="52" y="285.6" fill="#94a3b8" font-size="11" text-anchor="end">$2</text>
+  <line x1="62" y1="225.2" x2="670" y2="225.2" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="52" y="229.2" fill="#94a3b8" font-size="11" text-anchor="end">$5</text>
+  <line x1="62" y1="168.8" x2="670" y2="168.8" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="52" y="172.8" fill="#94a3b8" font-size="11" text-anchor="end">$7</text>
+  <line x1="62" y1="112.4" x2="670" y2="112.4" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="52" y="116.4" fill="#94a3b8" font-size="11" text-anchor="end">$10</text>
+  <line x1="62" y1="56.0" x2="670" y2="56.0" stroke="#1e293b" stroke-width="1" stroke-dasharray="3,4"/>
+  <text x="52" y="60.0" fill="#94a3b8" font-size="11" text-anchor="end">$12</text>
+  <line x1="62" y1="56" x2="62" y2="338" stroke="#334155" stroke-width="1.2"/>
+  <line x1="62" y1="338" x2="670" y2="338" stroke="#334155" stroke-width="1.2"/>
+  <line x1="62.0" y1="338" x2="62.0" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="62.0" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Jan '25</text>
+  <line x1="194.2" y1="338" x2="194.2" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="194.2" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Jun '25</text>
+  <line x1="299.9" y1="338" x2="299.9" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="299.9" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Oct '25</text>
+  <line x1="432.1" y1="338" x2="432.1" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="432.1" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Mar '26</text>
+  <line x1="537.8" y1="338" x2="537.8" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="537.8" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Jul '26</text>
+  <line x1="670.0" y1="338" x2="670.0" y2="343" stroke="#475569" stroke-width="1"/>
+  <text x="670.0" y="358" fill="#94a3b8" font-size="11" text-anchor="middle">Dec 26</text>
+  <text x="688" y="66" fill="#94a3b8" font-size="10" font-weight="600">MARKET INDEX (vs NEBIUS)</text>
+  <polyline fill="none" stroke="#a78bfa" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="485.0,151.2 511.4,136.1 537.8,137.1 564.3,134.3 590.7,134.3 617.1,118.3 643.6,95.7 670.0,92.2"/>
+  <circle cx="670.0" cy="92.2" r="4.0" fill="#a78bfa" stroke="#f8fafc" stroke-width="1.2"/>
+  <polygon points="670.0,110.2 674.5,114.8 670.0,119.2 665.5,114.8" fill="#0f172a" stroke="#a78bfa" stroke-width="1.8"/>
+  <line x1="688" y1="92" x2="706" y2="92" stroke="#a78bfa" stroke-width="2.6"/>
+  <text x="712" y="96" fill="#f8fafc" font-size="12" font-weight="700">B300</text>
+  <text x="864" y="96" fill="#f8fafc" font-size="12" font-weight="700" text-anchor="end">$10.46</text>
+  <text x="712" y="111" fill="#94a3b8" font-size="10">Nebius: $9.50 <tspan fill="#34d399">(-9.2%)</tspan></text>
+  <polyline fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="194.2,178.7 220.6,189.2 247.0,197.0 273.5,193.7 299.9,201.9 326.3,201.5 352.8,201.5 379.2,199.1 405.7,196.8 432.1,197.9 458.5,184.8 485.0,179.8 511.4,165.3 537.8,169.0 564.3,165.5 590.7,163.2 617.1,161.8 643.6,153.8 670.0,142.7"/>
+  <circle cx="670.0" cy="142.7" r="4.0" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.2"/>
+  <polygon points="670.0,133.8 674.5,138.2 670.0,142.8 665.5,138.2" fill="#0f172a" stroke="#38bdf8" stroke-width="1.8"/>
+  <line x1="688" y1="134" x2="706" y2="134" stroke="#38bdf8" stroke-width="2.6"/>
+  <text x="712" y="138" fill="#f8fafc" font-size="12" font-weight="700">B200</text>
+  <text x="864" y="138" fill="#f8fafc" font-size="12" font-weight="700" text-anchor="end">$8.31</text>
+  <text x="712" y="153" fill="#94a3b8" font-size="10">Nebius: $8.50 <tspan fill="#f59e0b">(+2.3%)</tspan></text>
+  <polyline fill="none" stroke="#34d399" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="62.0,226.6 114.9,226.6 141.3,230.8 167.7,229.7 194.2,234.8 220.6,239.8 247.0,241.9 273.5,240.9 299.9,241.4 326.3,241.7 352.8,241.7 379.2,240.5 405.7,235.5 432.1,238.8 458.5,237.7 485.0,234.1 511.4,225.4 537.8,225.7 564.3,221.9 590.7,220.0 617.1,222.1 643.6,213.2 670.0,205.7"/>
+  <circle cx="670.0" cy="205.7" r="4.0" fill="#34d399" stroke="#f8fafc" stroke-width="1.2"/>
+  <polygon points="670.0,206.6 674.5,211.1 670.0,215.6 665.5,211.1" fill="#0f172a" stroke="#34d399" stroke-width="1.8"/>
+  <line x1="688" y1="176" x2="706" y2="176" stroke="#34d399" stroke-width="2.6"/>
+  <text x="712" y="180" fill="#f8fafc" font-size="12" font-weight="700">H200</text>
+  <text x="864" y="180" fill="#f8fafc" font-size="12" font-weight="700" text-anchor="end">$5.63</text>
+  <text x="712" y="195" fill="#94a3b8" font-size="10">Nebius: $5.40 <tspan fill="#34d399">(-4.1%)</tspan></text>
+  <polyline fill="none" stroke="#fbbf24" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" points="62.0,248.7 88.4,250.1 114.9,251.5 141.3,252.0 167.7,252.9 194.2,256.7 220.6,257.4 247.0,258.8 273.5,260.2 299.9,260.4 326.3,261.4 352.8,260.9 379.2,260.9 405.7,260.9 432.1,260.4 458.5,258.3 485.0,253.6 511.4,247.8 537.8,248.5 564.3,245.6 590.7,244.9 617.1,245.4 643.6,244.9 670.0,238.1"/>
+  <circle cx="670.0" cy="238.1" r="4.0" fill="#fbbf24" stroke="#f8fafc" stroke-width="1.2"/>
+  <polygon points="670.0,227.8 674.5,232.2 670.0,236.8 665.5,232.2" fill="#0f172a" stroke="#fbbf24" stroke-width="1.8"/>
+  <line x1="688" y1="218" x2="706" y2="218" stroke="#fbbf24" stroke-width="2.6"/>
+  <text x="712" y="222" fill="#f8fafc" font-size="12" font-weight="700">H100</text>
+  <text x="864" y="222" fill="#f8fafc" font-size="12" font-weight="700" text-anchor="end">$4.25</text>
+  <text x="712" y="237" fill="#94a3b8" font-size="10">Nebius: $4.50 <tspan fill="#f59e0b">(+5.9%)</tspan></text>
+  <text x="366.0" y="378" fill="#64748b" font-size="11" text-anchor="middle">Lines: Gloom Public GPU Index (monthly backfill + daily) · Diamonds: Nebius On-Demand today</text>
 </svg>

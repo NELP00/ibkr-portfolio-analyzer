@@ -16,6 +16,7 @@ __pycache__/
 
 # Track public GPU rental & AI credit history CSVs
 !data/gpu-rent-history.csv
+!data/gpu-market-index.csv
 !data/ai-credit-history.csv
 
 # Track web dashboard files

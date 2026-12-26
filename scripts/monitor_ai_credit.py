@@ -319,8 +319,8 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
         )
         return
 
-    W, H = 900, 390
-    ml, mr, mt, mb = 60, 225, 58, 48
+    W, H = 900, 405
+    ml, mr, mt, mb = 60, 225, 74, 48
     pw = W - ml - mr
     ph = H - mt - mb
 
@@ -330,12 +330,12 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
     crwv_vals = [p["crwv"] for p in pts if p["crwv"] is not None]
 
     l_min = 0.0
-    l_max = math.ceil((max(left_vals) + 25) / 50.0) * 50.0 if left_vals else 450.0
+    l_max = math.ceil((max(left_vals) + 35) / 50.0) * 50.0 if left_vals else 450.0
     if l_max < 200.0:
         l_max = 200.0
 
     c_min = max(0.0, math.floor((min(crwv_vals) - 50) / 50.0) * 50.0) if crwv_vals else 900.0
-    c_max = math.ceil((max(crwv_vals) + 50) / 50.0) * 50.0 if crwv_vals else 1500.0
+    c_max = math.ceil((max(crwv_vals) + 60) / 50.0) * 50.0 if crwv_vals else 1500.0
     if c_max <= c_min:
         c_max = c_min + 100.0
 
@@ -381,8 +381,8 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
         '  </linearGradient>',
         '</defs>',
         f'<rect width="{W}" height="{H}" rx="12" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1"/>',
-        '<text x="24" y="28" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="700">AI Credit Stress — 5-Year CDS: Neocloud vs. ORCL vs. Hyperscalers</text>',
-        f'<text x="24" y="45" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="11">Window: {pts[0]["date"]} to {pts[-1]["date"]} ({len(pts)} sessions) · Left: ORCL/META/GOOG/MSFT · Right: CRWV (bp)</text>',
+        '<text x="24" y="26" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="700">AI Credit Stress — 5-Year CDS: Neocloud vs. ORCL vs. Hyperscalers</text>',
+        f'<text x="24" y="43" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="11">Window: {pts[0]["date"]} to {pts[-1]["date"]} ({len(pts)} sessions) · Dual Axis (bp)</text>',
     ]
 
     # Grid lines & dual Y-axis ticks
@@ -397,9 +397,9 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
         lines.append(f'<text x="{ml - 8}" y="{y + 4:.1f}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{lv:,.0f}</text>')
         lines.append(f'<text x="{plot_right + 8}" y="{y + 4:.1f}" text-anchor="start" fill="#f97316" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{cv:,.0f}</text>')
 
-    # Axis headers
-    lines.append(f'<text x="{ml - 8}" y="{mt - 10}" text-anchor="end" fill="#94a3b8" font-family="sans-serif" font-size="10" font-weight="600">ORCL / Big Tech</text>')
-    lines.append(f'<text x="{plot_right + 8}" y="{mt - 10}" text-anchor="start" fill="#f97316" font-family="sans-serif" font-size="10" font-weight="600">CRWV (bp)</text>')
+    # Axis headers (aligned cleanly inside plot bounds, well below subtitle)
+    lines.append(f'<text x="{ml}" y="{mt - 10}" text-anchor="start" fill="#94a3b8" font-family="sans-serif" font-size="10" font-weight="600">LEFT AXIS: ORCL / META / GOOG / MSFT (bp)</text>')
+    lines.append(f'<text x="{plot_right}" y="{mt - 10}" text-anchor="end" fill="#f97316" font-family="sans-serif" font-size="10" font-weight="600">RIGHT AXIS: CRWV (bp)</text>')
 
     # X-axis labels
     step = max(1, len(pts) // 5)
@@ -429,16 +429,19 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
             idx = pts.index(last_c)
             lines.append(f'<circle cx="{x_at(idx):.1f}" cy="{y_crwv(last_c["crwv"]):.1f}" r="4.2" fill="#f97316" stroke="#f8fafc" stroke-width="1.3"/>')
 
-    # Peak annotations for ORCL & CRWV
+    # Peak annotations for ORCL & CRWV (clamped cleanly inside plot area)
     for i, p in enumerate(pts):
         if peak_orcl and p["date"] == peak_orcl["date"] and p["orcl"] is not None:
             x, y = x_at(i), y_left(p["orcl"])
+            ly_lbl = max(mt + 12, y - 9)
             lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4"/>')
-            lines.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace,monospace" font-size="10" font-weight="700">ORCL {p["orcl"]:.1f}</text>')
+            lines.append(f'<text x="{x:.1f}" y="{ly_lbl:.1f}" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace,monospace" font-size="10" font-weight="700">ORCL {p["orcl"]:.1f}</text>')
         if peak_crwv and p["date"] == peak_crwv["date"] and p["crwv"] is not None:
             x, y = x_at(i), y_crwv(p["crwv"])
+            ly_lbl = max(mt + 12, y - 9)
+            lx_lbl = max(ml + 42, x + 12)
             lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#f97316" stroke="#0f172a" stroke-width="1.4"/>')
-            lines.append(f'<text x="{x + 12:.1f}" y="{y - 8:.1f}" text-anchor="middle" fill="#fdba74" font-family="ui-monospace,monospace" font-size="10" font-weight="700">CRWV {p["crwv"]:,.1f}</text>')
+            lines.append(f'<text x="{lx_lbl:.1f}" y="{ly_lbl:.1f}" text-anchor="middle" fill="#fdba74" font-family="ui-monospace,monospace" font-size="10" font-weight="700">CRWV {p["crwv"]:,.1f}</text>')
 
     # Right-hand legend panel
     lx = plot_right + 62

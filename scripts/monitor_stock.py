@@ -4,8 +4,12 @@
 Uses Python standard library only (no external pip dependencies required).
 Configurable via env vars (MONITOR_TICKER, COMPANY_NAME, SEC_CIK, NEWS_LOOKBACK_HOURS).
 Optional env vars:
-  FINNHUB_API_KEY   - Free Finnhub API key for reliable SEC filings, analyst/insider sentiment & company news
-  ALERT_WEBHOOK_URL - Optional Discord/Slack webhook URL for push alerts
+  FINNHUB_API_KEY     - Free Finnhub API key for reliable SEC filings, analyst/insider sentiment & company news
+  GEMINI_API_KEY      - Optional Gemini API key for deep SEC filing extraction via File Slicing
+  GEMINI_MODEL        - Optional Gemini 4 model override (default: gemini-helium)
+  GEMINI_MAX_FILINGS  - Max material SEC filings to deep-analyze per run (default: 2)
+  FILING_CACHE_PATH   - JSON cache path to avoid re-analyzing the same SEC filing (default: data/reports/filing-cache.json)
+  ALERT_WEBHOOK_URL   - Optional Discord/Slack webhook URL for push alerts
 """
 
 from __future__ import annotations
@@ -21,6 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 
 USER_AGENT = (
@@ -37,6 +42,13 @@ COMPANY_NAME = os.getenv("COMPANY_NAME", "Nebius Group")
 SEC_CIK = os.getenv("SEC_CIK", "0001513845").zfill(10)
 LOOKBACK_HOURS = int(os.getenv("NEWS_LOOKBACK_HOURS", "36"))
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "").strip()
+VERTEX_API_KEY = os.getenv("VERTEX_API_KEY", "").strip()
+GEMINI_API_KEY = (VERTEX_API_KEY or os.getenv("GEMINI_API_KEY", "")).strip()
+GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+GOOGLE_ACCESS_TOKEN = os.getenv("GOOGLE_ACCESS_TOKEN", "").strip()
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-helium").strip()
+GEMINI_MAX_FILINGS = int(os.getenv("GEMINI_MAX_FILINGS", "2"))
+FILING_CACHE_PATH = os.getenv("FILING_CACHE_PATH", "data/reports/filing-cache.json").strip()
 
 CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
@@ -349,6 +361,7 @@ def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list
                         "date": filed,
                         "description": summary,
                         "url": best_url,
+                        "report_url": report_url,
                     }
                 )
         return filings
@@ -387,6 +400,7 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
                     "date": filing_dates[idx],
                     "description": summary,
                     "url": best_url,
+                    "report_url": report_url,
                 }
             )
         return filings
@@ -395,8 +409,121 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
         return []
 
 
+def _load_filing_cache(cache_path: str) -> dict[str, Any]:
+    if not cache_path:
+        return {}
+    p = Path(cache_path)
+    if not p.exists():
+        return {}
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_filing_cache(cache_path: str, cache: dict[str, Any]) -> None:
+    if not cache_path:
+        return
+    try:
+        p = Path(cache_path)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        # Keep cache bounded to most recent 200 entries
+        if len(cache) > 200:
+            keys = list(cache.keys())[-200:]
+            cache = {k: cache[k] for k in keys}
+        p.write_text(json.dumps(cache, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    except Exception as exc:
+        print(f"[warn] Could not save filing cache: {exc}", file=sys.stderr)
+
+
+def enrich_filings_with_gemini(
+    ticker: str,
+    filings: list[dict[str, Any]],
+    api_key: str,
+    model: str = "gemini-helium",
+    max_filings: int = 2,
+    cache_path: str = "",
+    project_id: str = "",
+    access_token: str = "",
+) -> list[dict[str, Any]]:
+    """Optionally run deep Gemini API File Slicing on recent material SEC filings (with caching)."""
+    if (not api_key and not access_token) or not filings or max_filings <= 0:
+        return filings
+
+    try:
+        scripts_dir = str(Path(__file__).resolve().parent)
+        if scripts_dir not in sys.path:
+            sys.path.insert(0, scripts_dir)
+        from gemini_file_slicer import (
+            DEEP_EXTRACT_FORMS,
+            GeminiFileSlicerClient,
+            analyze_sec_filing_deep,
+        )
+    except Exception as exc:
+        print(f"[warn] Gemini file slicer module unavailable: {exc}", file=sys.stderr)
+        return filings
+
+    cache = _load_filing_cache(cache_path)
+    cache_dirty = False
+    client = GeminiFileSlicerClient(
+        api_key=api_key,
+        model=model,
+        project_id=project_id,
+        access_token=access_token,
+    )
+    analyzed_count = 0
+
+    for f in filings:
+        if analyzed_count >= max_filings:
+            break
+        form_up = (f.get("form") or "").strip().upper()
+        if form_up not in DEEP_EXTRACT_FORMS:
+            continue
+
+        report_url = (f.get("report_url") or "").strip()
+        filing_url = (f.get("url") or "").strip()
+        cache_key = f"{ticker.upper()}|{form_up}|{f.get('date', '')}|{report_url or filing_url}"
+
+        if cache_key in cache and isinstance(cache[cache_key], dict):
+            f["ai_digest"] = cache[cache_key]
+            analyzed_count += 1
+            continue
+
+        try:
+            result = analyze_sec_filing_deep(
+                client=client,
+                ticker=ticker.upper(),
+                form=form_up,
+                filing_date=f.get("date", ""),
+                report_url=report_url,
+                filing_url=filing_url,
+            )
+            if result.get("summary"):
+                f["ai_digest"] = result
+                cache[cache_key] = result
+                cache_dirty = True
+                analyzed_count += 1
+        except Exception as exc:
+            print(f"[warn] Gemini deep extraction failed for {ticker} {form_up}: {exc}", file=sys.stderr)
+
+    if cache_dirty:
+        _save_filing_cache(cache_path, cache)
+    return filings
+
+
 def fetch_sec_filings(ticker: str, cik: str, limit: int = 5) -> list[dict[str, Any]]:
-    return fetch_sec_filings_finnhub(ticker, FINNHUB_API_KEY, limit=limit) or fetch_sec_filings_edgar(cik, limit=limit)
+    filings = fetch_sec_filings_finnhub(ticker, FINNHUB_API_KEY, limit=limit) or fetch_sec_filings_edgar(cik, limit=limit)
+    return enrich_filings_with_gemini(
+        ticker=ticker,
+        filings=filings,
+        api_key=GEMINI_API_KEY,
+        model=GEMINI_MODEL,
+        max_filings=GEMINI_MAX_FILINGS,
+        cache_path=FILING_CACHE_PATH,
+        project_id=GOOGLE_CLOUD_PROJECT,
+        access_token=GOOGLE_ACCESS_TOKEN,
+    )
 
 
 def fetch_finnhub_news(ticker: str, api_key: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
@@ -852,6 +979,23 @@ def build_markdown(
         for f in filings:
             badge = " 🆕" if f["date"] >= week_ago else ""
             lines.append(f"- **`{f['form']}`** ({f['date']}){badge} — [{f['description']}]({f['url']})")
+
+        deep_filings = [f for f in filings if isinstance(f.get("ai_digest"), dict) and f["ai_digest"].get("summary")]
+        if deep_filings:
+            lines.append("")
+            lines.append("#### Deep SEC Filing Extraction (Gemini File Slicing)")
+            for f in deep_filings:
+                dig = f["ai_digest"]
+                usage = dig.get("usage") or {}
+                meta_bits = [f"`{dig.get('model', GEMINI_MODEL)}`", f"`{dig.get('mode', 'sliced')}`"]
+                if dig.get("sliced_pages"):
+                    meta_bits.append(f"Slices: `{dig['sliced_pages']}`")
+                if usage.get("prompt_tokens"):
+                    meta_bits.append(f"{usage['prompt_tokens']:,} in / {usage.get('output_tokens', 0):,} out tokens")
+                lines.append("")
+                lines.append(f"**`{f['form']}` ({f['date']})** — " + " · ".join(meta_bits))
+                lines.append("")
+                lines.append(dig["summary"].strip())
     else:
         hint = "" if FINNHUB_API_KEY else " Add a free `FINNHUB_API_KEY` repo secret to fetch SEC filings reliably from GitHub Actions."
         lines.append(f"_SEC EDGAR filings temporarily unavailable.{hint}_")

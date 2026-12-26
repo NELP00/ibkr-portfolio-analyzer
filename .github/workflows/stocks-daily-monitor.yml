@@ -31,6 +31,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
+          GOOGLE_CLOUD_PROJECT: ${{ secrets.GOOGLE_CLOUD_PROJECT }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ONLY_TICKER: ${{ github.event.inputs.ticker }}
           GITHUB_REPOSITORY: ${{ github.repository }}

@@ -33,7 +33,25 @@ This repository runs **4 automated daily market monitors** via **GitHub Actions*
 
 ### GitHub Repository Secrets
 - `FINNHUB_API_KEY` *(required for `stocks-daily-monitor.yml`)*: Free Finnhub API key for stock quotes, analyst consensus, insider MSPR, and company news.
+- `VERTEX_API_KEY` + `GOOGLE_CLOUD_PROJECT` *(recommended in Hong Kong & globally)* — **or** `GEMINI_API_KEY` *(Google AI Studio, supported regions)*: Enables **Deep SEC Filing Extraction via Gemini API File Slicing** (`gemini-helium` by default) for material filings (`10-Q`, `10-K`, `20-F`, `8-K`, `6-K`, `S-1`, `F-3`, `424B5`). Results are cached in `data/reports/filing-cache.json` so each filing is analyzed only once.
 - `ALERT_WEBHOOK_URL` *(optional)*: Discord/Slack webhook URL if you also want daily briefings pushed to chat.
+
+### Standalone Earnings & Filing Slicer (`scripts/gemini_file_slicer.py`)
+Run 2-step **Gemini API File Slicing** (`PAGE_TEXT` skim → `MEDIA_RESOLUTION_HIGH` zoom on only the key pages) on any earnings PDF, investor deck, Excel workbook, or earnings-call audio recording. Works via **Google Cloud Gemini platform (`aiplatform.googleapis.com`)** in Hong Kong and globally, or via Google AI Studio:
+
+```bash
+# Google Cloud Gemini platform (Vertex AI — works in Hong Kong & globally)
+VERTEX_API_KEY=... GOOGLE_CLOUD_PROJECT=your-project-id \
+  python3 scripts/gemini_file_slicer.py --file Q4_Deck.pdf --ticker NBIS --form "Q4 Deck"
+
+# Slice a specific sheet & cell range of a financial model
+VERTEX_API_KEY=... GOOGLE_CLOUD_PROJECT=your-project-id \
+  python3 scripts/gemini_file_slicer.py --file model.xlsx --ticker NBIS --sheet 1 --cells A1:H50
+
+# Slice the Q&A segment of an earnings call recording
+VERTEX_API_KEY=... GOOGLE_CLOUD_PROJECT=your-project-id \
+  python3 scripts/gemini_file_slicer.py --file call.mp3 --ticker NBIS --start-offset 1800s --end-offset 3600s
+```
 
 ---
 

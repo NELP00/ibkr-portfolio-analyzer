@@ -26,3 +26,6 @@ __pycache__/
 # Track dynamic stock watchlist & published report metadata
 !data/watchlist.json
 !data/reports/index.json
+
+# Track Google Sheets AI comps template
+!playbooks/sheets-comps-template.csv

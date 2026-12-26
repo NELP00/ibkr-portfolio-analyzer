@@ -1,7 +1,7 @@
 ## Cloud GPU Rental Pricing Briefing — 2026-12-26 13:54 HKT
 
 ### Public Market Trend & Nebius Benchmark (24 pts · 2d provider log)
-![Cloud GPU Rental Price Trend](https://raw.githubusercontent.com/NELP00/ibkr-portfolio-analyzer/main/data/gpu-rent-trend.svg?v=2026-12-26)
+![Cloud GPU Rental Price Trend](https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/gpu-rent-trend.svg?v=2026-12-26)
 
 ### Public GPU Market Index & Daily Clearing Settle (Gloom 13–20+ Clouds)
 | GPU | Base (Dec '25 / Launch) | List Index | YoY / Launch | Daily Settle (1D) | List→Settle | Nebius vs. Index |

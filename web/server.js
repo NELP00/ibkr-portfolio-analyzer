@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
-const GITHUB_REPO = process.env.GITHUB_REPO || 'NELP00/ibkr-portfolio-analyzer';
+const GITHUB_REPO = process.env.GITHUB_REPO || 'NELP00/daily-market-monitors';
 const WATCHLIST_PATH = 'data/watchlist.json';
 const WORKFLOW_FILE = 'stocks-daily-monitor.yml';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes

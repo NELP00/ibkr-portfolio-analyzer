@@ -39,7 +39,7 @@ jobs:
           import json, os, subprocess, sys
 
           only = (os.getenv("ONLY_TICKER") or "").strip().upper()
-          repo = os.getenv("GITHUB_REPOSITORY", "NELP00/ibkr-portfolio-analyzer")
+          repo = os.getenv("GITHUB_REPOSITORY", "NELP00/daily-market-monitors")
           with open("data/watchlist.json", encoding="utf-8") as f:
               watchlist = json.load(f)
 

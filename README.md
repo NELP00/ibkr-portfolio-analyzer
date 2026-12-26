@@ -1,4 +1,4 @@
-# IBKR Market Desk & Daily Market Monitors
+# Daily Market Monitors
 
 Automated daily market intelligence monitors powered by **GitHub Actions** and served on a hosted **Google Cloud Run** web dashboard (`https://ibkr-market-desk.cloud.run`), paired with a 100% client-side IBKR CSV Portfolio Analyzer.
 

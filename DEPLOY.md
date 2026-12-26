@@ -1,4 +1,4 @@
-# Deploying the IBKR Market Desk Web App
+# Deploying the Daily Market Monitors Web App
 
 This guide covers testing and deploying the Node.js dashboard in [`web/`](./web) to **Google Cloud Run** (free **Starter Tier**, no `Dockerfile` or Cloud Build required).
 
@@ -130,5 +130,5 @@ gcloud alpha run domain-mappings create \
 
 ## 7. Optional Configuration
 
-- `GITHUB_REPO`: Defaults to `NELP00/ibkr-portfolio-analyzer`. To point at a different public repo, pass `--set-env-vars GITHUB_REPO=owner/repo` on deploy.
+- `GITHUB_REPO`: Defaults to `NELP00/daily-market-monitors`. To point at a different public repo, pass `--set-env-vars GITHUB_REPO=owner/repo` on deploy.
 - Browser-side watchlist management (**+ Manage Tickers**) uses a GitHub Fine-Grained Personal Access Token stored only in your browser's `localStorage` (sent per-request via `X-GitHub-Token`, never stored on the server).

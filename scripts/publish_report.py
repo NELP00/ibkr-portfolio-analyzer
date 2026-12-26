@@ -14,7 +14,7 @@ def main() -> int:
     ap.add_argument("--id", required=True, help="Monitor ID (e.g. nbis, gpu-rent, fedwatch, ai-credit)")
     ap.add_argument("--input", required=True, help="Path to generated markdown file")
     ap.add_argument("--issue-number", type=int, default=0, help="GitHub Issue number")
-    ap.add_argument("--repo", default="NELP00/ibkr-portfolio-analyzer", help="owner/repo")
+    ap.add_argument("--repo", default="NELP00/daily-market-monitors", help="owner/repo")
     ap.add_argument("--updated-at", default="", help="ISO-8601 UTC timestamp (defaults to now)")
     args = ap.parse_args()
 

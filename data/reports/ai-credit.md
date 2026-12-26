@@ -27,7 +27,7 @@ _TRACE EOD print: **2026-12-23** · G-spread = FINRA TRACE bond yield minus line
 
 ### Credit Spread Trends — 5Y CDS & 5Y Cash Bond G-Spreads
 
-![AI Credit Stress CDS & Bond Spread Trend](https://raw.githubusercontent.com/NELP00/ibkr-portfolio-analyzer/main/data/ai-credit-trend.svg)
+![AI Credit Stress CDS & Bond Spread Trend](https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/ai-credit-trend.svg)
 
 ### AI & Tech Credit Peer Comparison (5Y CDS)
 

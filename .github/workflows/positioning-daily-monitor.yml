@@ -47,7 +47,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for **Systematic Flows & Institutional Positioning** (CTAs 20/50/200-DMA flip triggers, Vol-Control exposure, CBOE VIX/VIX3M term structure, and CFTC Leveraged Funds COT). Runs daily at 06:35 AM HKT.")
+              --body "Automated daily briefing thread for **Systematic Flows & Institutional Positioning** (CBOE VIX1D–VIX6M term structure, COR1M/DSPX dispersion pinch, official CBOE Options Put/Call & OI split, Vol-Control & CTA 20/50/200-DMA flip triggers, factor/style rotation, 6-contract CFTC COT incl. VIX/JPY, and PM Gross/Net scorecard). Runs daily at 06:35 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 

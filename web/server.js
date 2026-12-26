@@ -345,6 +345,10 @@ function extractSummaryMetrics(monitor, markdown) {
     if (skewMatch) summary.skew = skewMatch[1].trim();
     const ctaMatch = markdown.match(/Composite Score\s+\*\*([+-]?\d+)\s*\/\s*100\*\*/);
     if (ctaMatch) summary.ctaScore = ctaMatch[1].trim();
+    const corMatch = markdown.match(/COR1M\s+\*\*([\d.]+%)\*\*/);
+    if (corMatch) summary.cor1m = corMatch[1].trim();
+    const pmScoreMatch = markdown.match(/Scorecard\s+\*\*([+-]?\d+)\*\*/);
+    if (pmScoreMatch) summary.pmScore = pmScoreMatch[1].trim();
   } else if (monitor.id === 'cybersecurity') {
     const regimeMatch = markdown.match(/\*\*Theme Regime:\s*`([^`]+)`\*\*/);
     if (regimeMatch) summary.regime = regimeMatch[1].trim();

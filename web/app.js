@@ -233,8 +233,10 @@
               : 'pill-neu';
         primaryHtml = `<span>${escapeHtml(s.vix ? `VIX ${s.vix}` : '—')}</span><span class="${pillClass}">${escapeHtml(regime)}</span>`;
         const parts = [];
+        if (s.pmScore) parts.push(`PM ${s.pmScore}`);
         if (s.vixRatio) parts.push(`VIX/3M ${s.vixRatio}`);
-        if (s.skew) parts.push(`SKEW ${s.skew}`);
+        if (s.cor1m) parts.push(`COR1M ${s.cor1m}`);
+        else if (s.skew) parts.push(`SKEW ${s.skew}`);
         if (s.ctaScore) parts.push(`CTA ${s.ctaScore}`);
         footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
       } else if (m.id === 'cybersecurity') {

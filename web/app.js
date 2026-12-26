@@ -849,6 +849,34 @@
     handleCsvText(sampleCsv);
   });
 
+  // --- Copy for Gemini Skills buttons ---
+  document.querySelectorAll('.brief-copy-btn').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const hub = btn.dataset.hub;
+      if (!hub) return;
+      const origText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '⏳ Fetching…';
+      try {
+        const res = await fetch(`/brief/${encodeURIComponent(hub)}.md`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const text = await res.text();
+        await navigator.clipboard.writeText(text);
+        btn.textContent = '✓ Copied!';
+        btn.classList.add('copied');
+      } catch (err) {
+        btn.textContent = '⚠ Copy failed';
+        console.error('[warn] Failed to copy briefing:', err);
+      } finally {
+        btn.disabled = false;
+        setTimeout(() => {
+          btn.textContent = origText;
+          btn.classList.remove('copied');
+        }, 1800);
+      }
+    });
+  });
+
   // Initial load
   fetchMonitors(false);
 })();

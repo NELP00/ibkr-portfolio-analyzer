@@ -420,12 +420,20 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
     console.error('[warn] Failed to load GPU history CSV:', err.message);
   }
 
+  let aiCreditHistoryCsv = '';
+  try {
+    aiCreditHistoryCsv = await fetchText(`${rawBase}/data/ai-credit-history.csv${cacheBust}`);
+  } catch (err) {
+    console.error('[warn] Failed to load AI credit history CSV:', err.message);
+  }
+
   const payload = {
     repo: GITHUB_REPO,
     fetchedAt: new Date().toISOString(),
     watchlist,
     monitors: results,
     gpuHistoryCsv,
+    aiCreditHistoryCsv,
   };
 
   monitorsCache = { fetchedAt: now, payload };
@@ -669,6 +677,132 @@ const server = http.createServer(async (req, res) => {
         res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('AI credit trend chart temporarily unavailable');
       }
+      return;
+    }
+
+    if (pathname.startsWith('/brief/') && req.method === 'GET') {
+      const rawSlug = pathname.slice('/brief/'.length).replace(/\/+$/, '');
+      const wantsMd = rawSlug.endsWith('.md') || reqUrl.searchParams.get('format') === 'md';
+      const hubKey = rawSlug.replace(/\.md$/, '').toLowerCase();
+      const hubDefs = {
+        'ai-infra': {
+          title: 'AI Infra & Neocloud Hub Briefing',
+          ids: ['nbis', 'gpu-rent', 'ai-credit'],
+          includeCsvs: ['gpu', 'ai-credit'],
+        },
+        'power-grid': {
+          title: 'Power, Grid & Industrial Infra Hub Briefing',
+          ids: ['be', 'eroc', 'fedwatch', 'ai-credit'],
+          includeCsvs: [],
+        },
+        'rates-housing': {
+          title: 'US Rates & Mortgage/Housing Beta Hub Briefing',
+          ids: ['rkt', 'fedwatch'],
+          includeCsvs: [],
+        },
+        all: {
+          title: 'Full Daily Market Monitors Briefing',
+          ids: null,
+          includeCsvs: ['gpu', 'ai-credit'],
+        },
+      };
+      const hub = hubDefs[hubKey];
+      if (!hub) {
+        res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Unknown brief hub. Valid hubs: ai-infra, power-grid, rates-housing, all');
+        return;
+      }
+
+      const force = reqUrl.searchParams.get('refresh') === '1';
+      const data = await loadMonitorsData(force, reqToken);
+      const selected = hub.ids
+        ? hub.ids
+            .map((id) => data.monitors.find((m) => m.id === id))
+            .filter(Boolean)
+        : data.monitors;
+
+      const tailCsv = (csvText, maxRows = 12) => {
+        if (!csvText || !csvText.trim()) return '';
+        const lines = csvText.trim().split(/\r?\n/);
+        if (lines.length <= maxRows + 1) return lines.join('\n');
+        return [lines[0], ...lines.slice(-maxRows)].join('\n');
+      };
+
+      const sections = [
+        `# ${hub.title}`,
+        `Source: https://daily-market-monitors.cloud.run/brief/${hubKey} | Repo: ${data.repo} | Served: ${data.fetchedAt}`,
+        '',
+      ];
+      for (const m of selected) {
+        sections.push('---');
+        sections.push(m.markdown && m.markdown.trim() ? m.markdown.trim() : `## ${m.label}\n_No report available yet._`);
+        sections.push('');
+      }
+      if (hub.includeCsvs.includes('gpu') && data.gpuHistoryCsv) {
+        sections.push('---');
+        sections.push('### Recent GPU Rent History (CSV — Latest 12 Rows)');
+        sections.push('```csv');
+        sections.push(tailCsv(data.gpuHistoryCsv, 12));
+        sections.push('```');
+        sections.push('');
+      }
+      if (hub.includeCsvs.includes('ai-credit') && data.aiCreditHistoryCsv) {
+        sections.push('---');
+        sections.push('### Recent AI Credit 5Y CDS History (CSV — Latest 12 Rows)');
+        sections.push('```csv');
+        sections.push(tailCsv(data.aiCreditHistoryCsv, 12));
+        sections.push('```');
+        sections.push('');
+      }
+
+      const md = sections.join('\n');
+      if (wantsMd) {
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'text/markdown; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(md);
+        return;
+      }
+
+      const esc = (s) =>
+        String(s)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      const html = `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${esc(hub.title)} — Daily Market Monitors</title>
+  <style>
+    body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b1120; color: #e2e8f0; max-width: 960px; margin: 0 auto; padding: 24px; line-height: 1.5; }
+    a { color: #60a5fa; }
+    nav { margin-bottom: 16px; font-family: system-ui, sans-serif; font-size: 14px; }
+    pre { white-space: pre-wrap; word-break: break-word; background: #111827; padding: 20px; border-radius: 10px; border: 1px solid #1f2937; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">← Dashboard</a> ·
+    <a href="/brief/ai-infra">AI Infra</a> ·
+    <a href="/brief/power-grid">Power &amp; Grid</a> ·
+    <a href="/brief/rates-housing">Rates &amp; Housing</a> ·
+    <a href="/brief/all">All</a> ·
+    <a href="/brief/${esc(hubKey)}.md">Raw Markdown (.md)</a>
+  </nav>
+  <main><pre>${esc(md)}</pre></main>
+</body>
+</html>`;
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'public, max-age=300',
+      });
+      res.end(html);
       return;
     }
 

@@ -1,0 +1,13 @@
+{
+  "name": "ibkr-portfolio-analyzer-web",
+  "version": "1.0.0",
+  "private": true,
+  "description": "IBKR Portfolio Analyzer & Daily Market Monitors web dashboard",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  }
+}

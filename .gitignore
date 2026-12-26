@@ -16,3 +16,7 @@ __pycache__/
 
 # Track public GPU rental history CSV
 !data/gpu-rent-history.csv
+
+# Track web dashboard files
+!web/package.json
+!web/index.html

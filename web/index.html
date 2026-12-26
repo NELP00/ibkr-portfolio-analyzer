@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IBKR Portfolio Analyzer &amp; Daily Market Monitors</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-mark">IA</div>
+        <div>
+          <h1>IBKR Portfolio &amp; Market Command</h1>
+          <p class="subtitle">Daily Equity, GPU Compute, Macro Rate Monitors &amp; Client-Side Portfolio Analytics</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <nav class="main-nav" aria-label="Primary Views">
+          <button class="nav-btn active" data-view="monitors">Daily Monitors <span class="badge">6</span></button>
+          <button class="nav-btn" data-view="portfolio">Portfolio Analyzer</button>
+        </nav>
+        <button id="refreshBtn" class="btn-secondary" title="Refresh live monitor briefings">↻ Refresh</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- VIEW 1: DAILY MONITORS -->
+    <section id="view-monitors" class="view active">
+      <div class="section-header">
+        <div>
+          <h2>Daily Automated Briefings</h2>
+          <p id="monitorsMeta" class="muted">Loading latest briefings (scheduled daily 06:00–06:25 HKT)...</p>
+        </div>
+        <div class="schedule-pill">Schedule: Daily 06:00–06:25 HKT</div>
+      </div>
+
+      <!-- Summary Overview Cards -->
+      <div id="overviewGrid" class="overview-grid" aria-live="polite">
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+        <div class="skeleton-card"></div>
+      </div>
+
+      <!-- Detail Panel -->
+      <div class="detail-shell">
+        <div id="monitorTabs" class="monitor-tabs" role="tablist"></div>
+        <div id="monitorDetail" class="monitor-detail">
+          <p class="muted">Select a monitor above to inspect its full daily briefing.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2: PORTFOLIO ANALYZER -->
+    <section id="view-portfolio" class="view">
+      <div class="section-header">
+        <div>
+          <h2>IBKR Portfolio Analyzer</h2>
+          <p class="muted">Upload your IBKR Flex Query (<code>Holdings.csv</code>) or analyzer CSV export. Files are processed 100% locally in your browser and never leave your device.</p>
+        </div>
+        <div class="portfolio-actions">
+          <button id="loadDemoBtn" class="btn-secondary">Load Sample Portfolio</button>
+          <label class="btn-primary file-btn">
+            Upload IBKR CSV
+            <input id="csvFileInput" type="file" accept=".csv,text/csv" hidden />
+          </label>
+        </div>
+      </div>
+
+      <div id="dropZone" class="drop-zone">
+        <div class="drop-zone-inner">
+          <div class="drop-icon">📊</div>
+          <p><strong>Drop your IBKR CSV file here</strong> or click <em>Upload IBKR CSV</em> above</p>
+          <p class="muted small">Supports both IBKR Flex Query (<code>Holdings.csv</code>) and <code>ibkr-portfolio-*.csv</code> formats</p>
+        </div>
+      </div>
+
+      <div id="portfolioResults" class="portfolio-results hidden">
+        <div id="portfolioKpis" class="kpi-grid"></div>
+
+        <div class="charts-row">
+          <div class="panel">
+            <h3>Underlying Exposure (Stocks + Options Combined)</h3>
+            <div id="underlyingBars" class="bar-chart"></div>
+          </div>
+          <div class="panel">
+            <h3>Asset Class &amp; Concentration</h3>
+            <div id="assetMixBox" class="mix-box"></div>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Holdings Breakdown</h3>
+            <div class="sort-controls">
+              <label for="sortSelect" class="muted small">Sort by:</label>
+              <select id="sortSelect">
+                <option value="value">Market Value (High → Low)</option>
+                <option value="pnl">Unrealized P&amp;L (Worst → Best)</option>
+                <option value="ret">Return % (Worst → Best)</option>
+                <option value="symbol">Symbol (A → Z)</option>
+              </select>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="holdingsTable">
+              <thead>
+                <tr>
+                  <th>Symbol</th>
+                  <th>Asset</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Mark</th>
+                  <th class="num">Avg Cost</th>
+                  <th class="num">Market Value</th>
+                  <th class="num">Weight</th>
+                  <th class="num">Unrealized P&amp;L</th>
+                  <th class="num">Return</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="optionsSection" class="panel hidden">
+          <h3>Options Breakeven &amp; Notional Exposure</h3>
+          <div id="optionsList"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="container footer-inner">
+      <span>Daily monitors update automatically every morning at 06:00–06:25 HKT.</span>
+      <a href="https://github.com/NELP00/ibkr-portfolio-analyzer/issues" target="_blank" rel="noopener noreferrer">View Archive Threads ↗</a>
+    </div>
+  </footer>
+
+  <script src="/app.js"></script>
+</body>
+</html>

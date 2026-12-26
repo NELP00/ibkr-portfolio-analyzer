@@ -197,7 +197,14 @@
           : footHtml;
       } else if (m.id === 'ai-credit') {
         const regime = s.regime || 'CDS';
-        const pillClass = regime === 'ACUTE STRESS' ? 'pill-neg' : regime === 'NORMALIZING' ? 'pill-pos' : 'pill-neu';
+        const pillClass =
+          regime === 'ACUTE STRESS' ||
+          regime === 'HYPERSCALER CONTAGION' ||
+          regime === 'ELEVATED (WIDENING)'
+            ? 'pill-neg'
+            : regime === 'NORMALIZING'
+              ? 'pill-pos'
+              : 'pill-neu';
         primaryHtml = `<span>${escapeHtml(s.orclCds || '—')}</span><span class="${pillClass}">${escapeHtml(regime)}</span>`;
         const parts = [];
         if (s.orclCds) parts.push(`ORCL ${s.orclCds}`);

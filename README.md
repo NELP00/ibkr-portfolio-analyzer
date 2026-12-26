@@ -1,6 +1,6 @@
 # Daily Market Monitors
 
-Agent-powered institutional daily market intelligence — built and maintained with AI coding agents ([`AGENTS.md`](./AGENTS.md), [`.agents/skills/`](./.agents/skills)), automated via **GitHub Actions** (Python 3.12 stdlib only), served on **Google Cloud Run** (**[daily-market-monitors.cloud.run](https://daily-market-monitors.cloud.run)**), and paired with a **100% client-side** IBKR CSV Portfolio Analyzer.
+Agent-powered institutional daily market intelligence — built and maintained with AI coding agents ([`AGENTS.md`](./AGENTS.md), [`.agents/skills/`](./.agents/skills)), automated via **GitHub Actions** (Python 3.12 stdlib only), and served on **Google Cloud Run** (**[daily-market-monitors.cloud.run](https://daily-market-monitors.cloud.run)**).
 
 ---
 

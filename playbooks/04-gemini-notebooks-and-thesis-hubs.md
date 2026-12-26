@@ -1,15 +1,16 @@
 # Playbook 04: Gemini Skills Thesis Hubs & Trade Journaling (HK-Ready)
 
-Turn the daily automated briefings in `data/reports/` and time-series CSVs in `data/` into persistent, zero-upload research assistants inside **`gemini.google.com`** using **Gemini Skills** (or **Gems**), powered by live `raw.githubusercontent.com` URLs.
+Turn the daily automated briefings in `data/reports/` and time-series CSVs in `data/` into persistent, zero-upload research assistants inside **`gemini.google.com`** using **Gemini Skills** (or **Gems**), fed via the **1-click ✨ Copy for Gemini** toolbar (or server-rendered `/brief/<hub>` pages) on `https://daily-market-monitors.cloud.run`.
 
 ---
 
 ## Hong Kong Regional Note (as of Dec 2026)
 
-- **Works now in Hong Kong — Gemini Skills / Gems in `gemini.google.com`:** Open **`https://gemini.google.com`** → left sidebar **Skills** (or **Settings → Gems**). Paste the instructions below once—because `NELP00/daily-market-monitors` is public, embedding the direct `raw.githubusercontent.com` URLs lets Gemini fetch today's latest reports automatically with **no manual file attaching**.
-- **Not yet available in Hong Kong — Gemini Notebook / "New notebook" (NotebookLM):** Both the standalone Gemini Notebook app and the "New notebook" sidebar option are unavailable on HK accounts as of December 2026. Using **Gemini Skills + live raw GitHub URLs** gives you the same thesis-scoped workflow without waiting for regional rollout.
+- **Works now in Hong Kong — Gemini Skills / Gems in `gemini.google.com`:** Open **`https://gemini.google.com`** → left sidebar **Skills** (or **Settings → Gems**).
+- **Why not `raw.githubusercontent.com` URLs inside Skills?** The Gemini web app (`gemini.google.com`) cannot fetch arbitrary `raw.githubusercontent.com` `.md`/`.csv` URLs directly. Instead, use the **✨ Copy for Gemini** buttons on `https://daily-market-monitors.cloud.run` (1 click → `Cmd/Ctrl + V` into your Skill chat) or point the Skill at the server-rendered `/brief/<hub>` pages (`ai-infra`, `power-grid`, `rates-housing`, `all`).
+- **Not yet available in Hong Kong — Gemini Notebook / "New notebook" (NotebookLM):** Both the standalone Gemini Notebook app and the "New notebook" sidebar option are unavailable on HK accounts as of December 2026. Using **Gemini Skills + 1-click Copy for Gemini** gives you the same thesis-scoped workflow without waiting for regional rollout.
 - **HK Voice Trade Journaling:** Use **Gemini Live** inside the Gemini app (or **Google Docs voice typing / iOS & Android dictation**) to speak your 5-minute post-market debrief, then save the structured summary in a pinned chat using the Skill.
-- **Privacy Guardrail:** Never upload raw IBKR Flex/Activity CSVs or account numbers to any Skill, Gem, or chat. Keep brokerage CSVs 100% client-side in `https://daily-market-monitors.cloud.run`, and only reference public repo reports plus anonymized trade notes (ticker, direction, % size, thesis).
+- **Privacy Guardrail:** Never upload raw IBKR Flex/Activity CSVs or account numbers to any Skill, Gem, or chat. Keep brokerage CSVs 100% client-side in `https://daily-market-monitors.cloud.run`, and only paste public repo briefings plus anonymized trade notes (ticker, direction, % size, thesis).
 
 ---
 
@@ -17,30 +18,28 @@ Turn the daily automated briefings in `data/reports/` and time-series CSVs in `d
 
 1. Open **`https://gemini.google.com`** → left sidebar → **Skills** → **Create Skill** *(or **Settings → Gems → New Gem**)*.
 2. Name the Skill using one of the exact hub names below.
-3. Paste the matching **Copy-Paste Skill Instructions** block (which already includes the live `raw.githubusercontent.com` URLs + a timestamp verification rule).
-4. Save—now invoke the Skill anytime and it will automatically pull today's latest 06:00–06:30 HKT reports.
+3. Paste the matching **Copy-Paste Skill Instructions** block below and save.
+4. **Daily use (2 seconds):** On `https://daily-market-monitors.cloud.run`, click the matching button in the **✨ Copy for Gemini** bar (`📋 AI Infra Hub`, `📋 Power & Grid`, or `📋 Rates & Housing`), paste into your Skill chat, and hit Send.
 
 ---
 
-## 3 Pre-Designed Thesis Hubs (Zero-Upload Live URLs)
+## 3 Pre-Designed Thesis Hubs (1-Click Copy + `/brief/<hub>`)
 
 ### 1. `AI Infra & Neocloud Hub`
 
 - **Watchlist Focus:** `NBIS` (Nebius Group) · **Read-Through Peers:** `CRWV`, `ORCL`, hyperscalers (`MSFT`, `META`, `GOOG`, `AMZN`)
+- **Dashboard Button / URL:** **`📋 AI Infra Hub`** · `https://daily-market-monitors.cloud.run/brief/ai-infra`
 
 **Copy-Paste Skill Instructions:**
 ```text
 You are my AI Infrastructure & Neocloud research analyst covering Nebius Group (NBIS).
 
-LIVE DATA SOURCES (always fetch and read these URLs first before answering):
-- NBIS Daily Briefing: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/nbis.md
-- GPU Rental Pricing: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/gpu-rent.md
-- AI Credit Stress (5Y CDS): https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/ai-credit.md
-- GPU Rent History CSV: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/gpu-rent-history.csv
-- AI Credit History CSV: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/ai-credit-history.csv
+DATA SOURCE:
+- If I paste a briefing from `daily-market-monitors.cloud.run`, ground every answer strictly in that pasted data.
+- If I don't paste data, try fetching `https://daily-market-monitors.cloud.run/brief/ai-infra`. If that URL cannot be loaded, tell me immediately so I can click "📋 AI Infra Hub" and paste it—never guess missing repo figures.
 
 VERIFICATION RULE:
-At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the live files above. If any URL fails to load, state which one failed rather than guessing.
+At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the data.
 
 Always cross-reference these four pillars:
 1. GPU Pricing Power (`gpu-rent.md`, `gpu-rent-history.csv`): Compare Nebius on-demand rates on B300, B200, H200 SXM, and H100 SXM against CoreWeave, Lambda, RunPod, Vast.ai spot medians, and Gloom List→Settle clearing discounts. Flag whether pricing compression is demand-driven or spot-oversupply noise.
@@ -56,19 +55,18 @@ Output format: concise bullet points with exact numbers, dates, and explicit bul
 ### 2. `Power, Grid & Industrial Infra Hub`
 
 - **Watchlist Focus:** `BE` (Bloom Energy), `EROC` (ERock, Inc.)
+- **Dashboard Button / URL:** **`📋 Power & Grid`** · `https://daily-market-monitors.cloud.run/brief/power-grid`
 
 **Copy-Paste Skill Instructions:**
 ```text
 You are my Power, Grid & Industrial Infrastructure research analyst covering Bloom Energy (BE) and ERock, Inc. (EROC).
 
-LIVE DATA SOURCES (always fetch and read these URLs first before answering):
-- BE Daily Briefing: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/be.md
-- EROC Daily Briefing: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/eroc.md
-- FedWatch & US Rates: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/fedwatch.md
-- AI Credit Stress (offtaker read-through): https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/ai-credit.md
+DATA SOURCE:
+- If I paste a briefing from `daily-market-monitors.cloud.run`, ground every answer strictly in that pasted data.
+- If I don't paste data, try fetching `https://daily-market-monitors.cloud.run/brief/power-grid`. If that URL cannot be loaded, tell me immediately so I can click "📋 Power & Grid" and paste it—never guess missing repo figures.
 
 VERIFICATION RULE:
-At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the live files above. If any URL fails to load, state which one failed rather than guessing.
+At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the data.
 
 Always cross-reference these four pillars:
 1. Off-Grid AI Power & Backlog Execution (`be.md`): Track AI data-center power catalysts, utility/SpaceX/hyperscaler demand signals, analyst rating shifts, and peer backlog read-throughs (e.g., fuel-cell / behind-the-meter power peers).
@@ -84,17 +82,18 @@ Output format: compact tables or bullets with exact figures, dates, and clear "W
 ### 3. `US Rates & Mortgage/Housing Beta Hub`
 
 - **Watchlist Focus:** `RKT` (Rocket Companies — NYSE:RKT)
+- **Dashboard Button / URL:** **`📋 Rates & Housing`** · `https://daily-market-monitors.cloud.run/brief/rates-housing`
 
 **Copy-Paste Skill Instructions:**
 ```text
 You are my US Rates & Housing/Mortgage Beta research analyst covering Rocket Companies (NYSE:RKT).
 
-LIVE DATA SOURCES (always fetch and read these URLs first before answering):
-- RKT Daily Briefing: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/rkt.md
-- FedWatch & US Rates: https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/fedwatch.md
+DATA SOURCE:
+- If I paste a briefing from `daily-market-monitors.cloud.run`, ground every answer strictly in that pasted data.
+- If I don't paste data, try fetching `https://daily-market-monitors.cloud.run/brief/rates-housing`. If that URL cannot be loaded, tell me immediately so I can click "📋 Rates & Housing" and paste it—never guess missing repo figures.
 
 VERIFICATION RULE:
-At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the live files above. If any URL fails to load, state which one failed rather than guessing.
+At the top of every response, print the exact report timestamps (`YYYY-MM-DD HH:MM HKT`) you read from the data.
 
 Always cross-reference these four pillars:
 1. Rate Path & Mortgage Spread Proxy (`fedwatch.md`): Track Kalshi FOMC meeting probabilities, cumulative implied bps moves across 2027 meetings, and the US Treasury curve (especially 2Y, 10Y, 30Y yields and 2s10s spread) as the primary driver of mortgage origination and refi volume.
@@ -111,10 +110,10 @@ Output format: concise bullets linking the latest Treasury/FOMC move directly to
 
 ### A. 5-Minute End-of-Day Voice/Text Trade Journal (HK-Ready)
 
-Use **Gemini Live** (voice) or paste directly into a pinned chat using the relevant thesis Skill right after US market close / HKT morning review:
+Click the hub's **✨ Copy for Gemini** button on `https://daily-market-monitors.cloud.run`, paste it into a pinned chat using the relevant thesis Skill, and append this debrief prompt (or speak via **Gemini Live**):
 
 ```text
-Fetch the latest live briefings from your instructions, then log today's post-market trade journal entry from my raw notes below. Format it strictly using this template, keep it under 200 words, and challenge any weak reasoning against today's data:
+Using today's briefing above, log my post-market trade journal entry from the raw notes below. Format it strictly using this template, keep it under 200 words, and challenge any weak reasoning against today's data:
 
 ### Trade Journal — [YYYY-MM-DD]
 - **Ticker & Action:** (Buy / Add / Trim / Exit / No Trade + % portfolio size, no dollar totals)
@@ -131,10 +130,10 @@ My raw debrief:
 
 ### B. Weekly Thesis-Drift Audit (Run Every Sunday HKT)
 
-Run this prompt inside each thesis Skill's pinned chat (it automatically pulls the latest live reports and CSV histories):
+Click **`📋 AI Infra Hub`** (or the relevant hub button) on `https://daily-market-monitors.cloud.run`, paste it into that Skill's pinned chat, and run:
 
 ```text
-Fetch the latest live briefings and CSV histories from your instructions, then run a Weekly Thesis-Drift Audit comparing my trade journal entries from this week against the latest data.
+Using today's latest briefing and recent CSV rows above, run a Weekly Thesis-Drift Audit comparing my trade journal entries from this week against the latest data.
 
 Deliver a concise 4-section audit:
 1. **Fundamental Delta (WoW):** What actually changed in the numbers (GPU List→Settle spreads, CRWV/ORCL 5Y CDS & bond G-spreads, 10Y/30Y UST yields, FOMC probabilities, SEC Form 4/13G filings)?

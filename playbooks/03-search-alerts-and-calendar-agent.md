@@ -111,7 +111,7 @@ Because every daily monitor in this repo publishes clean GitHub-Flavored Markdow
 
 ### Step-by-Step Review Workflow
 1. **Sync or Drop Reports into Drive (Keep `.md` Extension)**
-   - Create a Drive folder: `IBKR Market Desk/Daily Reports/`.
+   - Create a Drive folder: `Daily Market Monitors/Daily Reports/`.
    - Copy or sync `data/reports/fedwatch.md`, `ai-credit.md`, `gpu-rent.md`, `nbis.md`, `be.md`, `eroc.md`, and `rkt.md` (either via **Google Drive for Desktop** pointed at a local export folder, or drag-and-drop weekly snapshots directly into Drive).
    - **Do not** enable "Convert uploads to Google Docs editor format" in Drive Settings—keep them as native `.md` files so tables and headings stay Git-compatible.
 2. **Fast Morning Scan via Drive Preview**
@@ -130,11 +130,11 @@ Because every daily monitor in this repo publishes clean GitHub-Flavored Markdow
 
 ---
 
-## Section C — Gemini Agent & Gemini Live Calendar Sync (Tips #13 & #16)
+## Section C — Gemini Agent & Gemini Live Calendar Sync (Tips #16 & #13)
 
-Use **Gemini Agent (Tip #13)** with Google Calendar connected to keep every macro rate decision, earnings release, and monthly OPEX on your HKT calendar—then run **Gemini Live (Tip #16)** at **06:45 HKT** right after the automated monitors finish.
+Use **Gemini Agent (Tip #16)** with Google Calendar connected to keep every macro rate decision, earnings release, and monthly OPEX on your HKT calendar—then run **Gemini Live (Tip #13)** at **06:45 HKT** right after the automated monitors finish.
 
-### 1. Sync 2027 FOMC Meetings from `fedwatch.md` (Gemini Agent — Tip #13)
+### 1. Sync 2027 FOMC Meetings from `fedwatch.md` (Gemini Agent — Tip #16)
 
 Current Kalshi base cases from [`data/reports/fedwatch.md`](../data/reports/fedwatch.md) (as of **2026-12-26**):
 
@@ -167,7 +167,7 @@ Look up the official Federal Reserve 2027 FOMC meeting schedule for all 8 meetin
 Confirm the exact dates and HKT times before creating any duplicate events.
 ```
 
-### 2. Sync Watchlist Earnings & Monthly OPEX (Gemini Agent — Tip #13)
+### 2. Sync Watchlist Earnings & Monthly OPEX (Gemini Agent — Tip #16)
 
 **Copy-paste prompt for Gemini Agent:**
 ```text
@@ -179,7 +179,7 @@ Create Google Calendar events in Hong Kong Time (Asia/Hong_Kong) for Q1 2027 tra
 2. Monthly US Equity Options Expiration (OPEX) for Jan–Jun 2027 (3rd Friday of each month, set at 21:30 HKT US open, tagging Mar & Jun as "Quad Witching"). In the description note: "Check high-OI tickers: NBIS (1.79M OI, 0.97 P/C), RKT (1.01M OI, 0.20 P/C), BE (969K OI, 1.03 P/C), EROC (56% short float)."
 ```
 
-### 3. Morning 06:45 HKT Voice Rundown (Gemini Live — Tip #16)
+### 3. Morning 06:45 HKT Voice Rundown (Gemini Live — Tip #13)
 
 Run this in **Gemini Live** (mobile or desktop voice mode) at **06:45 HKT** right after the 06:00–06:30 HKT cron runs finish, while commuting or prepping for the day:
 

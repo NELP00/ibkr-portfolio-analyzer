@@ -6,18 +6,24 @@ A copy-paste library of reusable **Gemini in Chrome Skills** (Tip #6) and **Side
 
 ---
 
-## Quick Setup: Saving a Chrome Skill
+## Quick Setup: Saving a Skill
 
-1. Open **Gemini in Chrome** (click the Gemini icon in the top-right toolbar to open the **Side Panel**).
+### Option A — Gemini in Chrome (when available on your profile)
+1. Open **Gemini in Chrome** (click the Gemini icon in the top-right toolbar to open the **Side Panel**; check `chrome://settings/ai` on latest desktop Chrome while signed in and not in Incognito).
 2. In the prompt box, click **`+`** (or type **`/`**) → **Create / Save Skill** (or run a prompt once and click **Save as Skill**).
 3. Enter the **Skill Name** (e.g., `dilution-check`), paste the exact **Copy-Paste Prompt** below, and save.
 4. On any target page (or with multiple research tabs open), open the Side Panel, type **`/`** (or click **`+`**), select the skill, and press Enter.
+
+### Option B — Hong Kong / No "Ask Gemini" Button Yet? Use `gemini.google.com` Skills
+Gemini in Chrome is rolling out gradually in Hong Kong, so some accounts do not see the Chrome toolbar icon yet. You can save the **exact same 6 prompts** inside **`https://gemini.google.com` → Skills → Create Skill** (or **Settings → Gems**):
+- For **`/desk-triage`**: click **`📋 Full Desk`** in the **✨ Copy for Gemini** bar on `https://daily-market-monitors.cloud.run` and paste straight into your Gemini Skill chat.
+- For SEC filings / OptionCharts / earnings releases: paste the relevant section or text directly into your Gemini Skill chat.
 
 | Skill | Primary Target Pages | Desk Use Case |
 | :--- | :--- | :--- |
 | `/dilution-check` | SEC EDGAR (`S-1`, `F-3`, `424B5`, `10-Q`, `20-F`) | Catch ATM programs, convertibles, warrants, lockups, share drift |
 | `/compare-tabs` | Multi-tab (`NBIS` vs `CRWV` vs `ORCL` tabs) | Side-by-side earnings, GPU pricing, or analyst note comparison |
-| `/desk-triage` | `https://daily-market-monitors.cloud.run` | Morning top-3 cross-monitor synthesis (Stocks + Rates + GPU + Credit) |
+| `/desk-triage` | `https://daily-market-monitors.cloud.run` *(or `📋 Full Desk` copy)* | Morning top-3 cross-monitor synthesis (Stocks + Rates + GPU + Credit) |
 | `/options-flow-read` | OptionCharts, Finviz quote/options pages | Translate 30d IV, IV Rank, P/C OI, short float & DTC into sizing |
 | `/earnings-red-flags` | Earnings press releases & call transcripts | Flag guidance walk-backs, CapEx spikes, RPO caveats, margin squeeze |
 | `/credit-stress-check` | Bond/CDS news, TRACE/Gloom, credit notes | Extract maturity walls, covenants & neocloud equity multiple read-through |

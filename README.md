@@ -50,15 +50,15 @@ This repository runs **4 automated daily market monitors** via **GitHub Actions*
 
 ## 3. Leveraging Gemini Skills with the Daily Reports (`playbooks/`)
 
-Because this repository is public and publishes fresh Markdown briefings (`data/reports/*.md`) and CSV histories (`data/*.csv`) every morning at **06:00–06:30 HKT**, you can connect **Gemini Skills** (or **Gems**) directly to the live `raw.githubusercontent.com` URLs—**no manual file uploading or weekly re-attaching required** (works in Hong Kong via `https://gemini.google.com`).
+Every morning at **06:00–06:30 HKT**, fresh Markdown briefings (`data/reports/*.md`) and CSV histories (`data/*.csv`) are published and served on `https://daily-market-monitors.cloud.run` with **1-click ✨ Copy for Gemini** buttons and server-rendered `/brief/<hub>` pages (`/brief/ai-infra`, `/brief/power-grid`, `/brief/rates-housing`, `/brief/all`).
 
-### Quick Start (2 Minutes)
+### Quick Start (2 Minutes, Works in Hong Kong)
 1. Open **`https://gemini.google.com`** → left sidebar **Skills** → **Create Skill** *(or **Settings → Gems → New Gem**)*.
-2. Copy any pre-built Skill from [`playbooks/04-gemini-notebooks-and-thesis-hubs.md`](./playbooks/04-gemini-notebooks-and-thesis-hubs.md) or [`playbooks/02-chrome-skills-prompts.md`](./playbooks/02-chrome-skills-prompts.md).
-3. Each Thesis Hub Skill embeds the live raw GitHub URLs (for example: `https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/reports/nbis.md`, `gpu-rent.md`, `ai-credit.md`, and `data/*.csv`) plus a **timestamp verification rule** that prints each report's `YYYY-MM-DD HH:MM HKT` header so you can confirm Gemini read today's data.
+2. Paste any pre-built Skill from [`playbooks/04-gemini-notebooks-and-thesis-hubs.md`](./playbooks/04-gemini-notebooks-and-thesis-hubs.md) or [`playbooks/02-chrome-skills-prompts.md`](./playbooks/02-chrome-skills-prompts.md).
+3. On `https://daily-market-monitors.cloud.run`, click **`📋 AI Infra Hub`** (or **Power & Grid**, **Rates & Housing**, **Full Desk**) in the **✨ Copy for Gemini** bar and paste (`Cmd/Ctrl + V`) straight into your Gemini Skill chat—no file downloads, no failed URL fetches, and 100% of your exact Gloom, TRACE, IV, and SEC numbers intact.
 
 ### Available No-Code Playbooks ([`playbooks/README.md`](./playbooks/README.md))
-- **Per-Thesis Gemini Skills Hubs & Trade Journal:** [`playbooks/04-gemini-notebooks-and-thesis-hubs.md`](./playbooks/04-gemini-notebooks-and-thesis-hubs.md) — 3 zero-upload thesis Skills (*AI Infra & Neocloud*, *Power, Grid & Industrial Infra*, *US Rates & Mortgage/Housing Beta*) + post-market trade journal & Sunday thesis-drift audit prompts.
+- **Per-Thesis Gemini Skills Hubs & Trade Journal:** [`playbooks/04-gemini-notebooks-and-thesis-hubs.md`](./playbooks/04-gemini-notebooks-and-thesis-hubs.md) — 3 thesis Skills (*AI Infra & Neocloud*, *Power, Grid & Industrial Infra*, *US Rates & Mortgage/Housing Beta*) + post-market trade journal & Sunday thesis-drift audit prompts.
 - **Live Due-Diligence Skills (`/desk-triage`, `/dilution-check`, `/options-flow-read`, …):** [`playbooks/02-chrome-skills-prompts.md`](./playbooks/02-chrome-skills-prompts.md) — 6 reusable Skills for `https://daily-market-monitors.cloud.run`, SEC EDGAR filings, OptionCharts, Finviz, and earnings releases.
 - **Citation-Backed Google Sheets Comps (`=AI`):** [`playbooks/01-google-sheets-ai-comps.md`](./playbooks/01-google-sheets-ai-comps.md) · [`playbooks/sheets-comps-template.csv`](./playbooks/sheets-comps-template.csv) — Watchlist & credit peer comps with clickable web citations + live `=IMPORTDATA` history tabs.
 - **Intraday Search AI Mode Alerts, Markdown Review & Calendar Sync:** [`playbooks/03-search-alerts-and-calendar-agent.md`](./playbooks/03-search-alerts-and-calendar-agent.md) — Bridges the 06:30→06:00 HKT cron gap and syncs FOMC/OPEX dates to Google Calendar.

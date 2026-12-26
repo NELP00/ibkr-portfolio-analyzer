@@ -8,7 +8,7 @@ Use Google Sheets' **`=AI()`** function and **Fill with Gemini** (with live Goog
 
 ## 1. Import the Three Tabs into Google Sheets
 
-Create a new Google Sheet (e.g., `IBKR Watchlist & AI Infra Comps`) and import each CSV into its own tab:
+Create a new Google Sheet (e.g., `Daily Market Monitors — AI Comps & History`) and import each CSV into its own tab:
 
 1. **Tab 1 — `Comps` (Watchlist + Neocloud + Credit Peers)**
    - Go to **File → Import → Upload** and select `playbooks/sheets-comps-template.csv`.
@@ -37,6 +37,8 @@ If you prefer the two history tabs to stay synced with the daily GitHub Actions 
 ```excel
 =IMPORTDATA("https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/ai-credit-history.csv")
 ```
+
+> **One-time browser step:** After pasting `=IMPORTDATA(...)`, cell `A1` initially shows `#REF!` until you click `A1` in a desktop web browser and click **Allow access** once.
 
 ---
 

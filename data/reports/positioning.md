@@ -1,4 +1,4 @@
-## Systematic Flows & Positioning Daily Briefing — 2026-12-26 19:53 HKT
+## Systematic Flows & Positioning Daily Briefing — 2026-12-26 19:54 HKT
 
 **Positioning Regime: `FRAGILE / TRIGGER CLIFF`**
 > **Desk Stance:** Headline VIX looks calm, but `SPY`/`QQQ` sit near 50D/200D CTA flip levels with elevated tail hedging (`SKEW`) and/or AI-beta (`SMH`/`MTUM`) drawdown. Avoid chasing breakouts; scale only on confirmed support holds or buy cheap puts.

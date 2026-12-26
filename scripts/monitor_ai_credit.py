@@ -35,6 +35,9 @@ USER_AGENT = (
 GLOOM_URLS = {
     "ORCL": "https://gloom.sh/credit/oracle-cds",
     "CRWV": "https://gloom.sh/credit/coreweave-cds",
+    "META": "https://gloom.sh/credit/meta-cds",
+    "GOOG": "https://gloom.sh/credit/alphabet-cds",
+    "MSFT": "https://gloom.sh/credit/microsoft-cds",
 }
 
 HISTORY_FIELDS = [
@@ -45,6 +48,7 @@ HISTORY_FIELDS = [
     "nvda_5y_bp",
     "avgo_5y_bp",
     "meta_5y_bp",
+    "goog_5y_bp",
     "msft_5y_bp",
 ]
 
@@ -293,37 +297,42 @@ def save_history(path: Path, rows: Dict[str, Dict[str, str]]) -> List[Dict[str, 
 
 
 def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
-    """Render a clean dual-axis dark-themed SVG chart of ORCL & CRWV 5Y CDS."""
+    """Render a dual-axis SVG chart: CRWV (right axis) vs ORCL, META, GOOG, MSFT (left axis)."""
     pts = []
-    for r in history[-60:]:  # Keep last 60 trading days for readability
+    for r in history[-60:]:
         o = parse_float(r.get("orcl_5y_bp", ""))
         c = parse_float(r.get("crwv_5y_bp", ""))
-        if o is not None or c is not None:
-            pts.append({"date": r["date"], "orcl": o, "crwv": c})
+        m = parse_float(r.get("meta_5y_bp", ""))
+        g = parse_float(r.get("goog_5y_bp", ""))
+        ms = parse_float(r.get("msft_5y_bp", ""))
+        if any(v is not None for v in (o, c, m, g, ms)):
+            pts.append({"date": r["date"], "orcl": o, "crwv": c, "meta": m, "goog": g, "msft": ms})
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     if len(pts) < 2:
         out_path.write_text(
-            '<svg xmlns="http://www.w3.org/2000/svg" width="840" height="220">'
-            '<rect width="840" height="220" rx="12" fill="#0f172a"/>'
-            '<text x="420" y="115" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="14">'
+            '<svg xmlns="http://www.w3.org/2000/svg" width="880" height="220">'
+            '<rect width="880" height="220" rx="12" fill="#0f172a"/>'
+            '<text x="440" y="115" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="14">'
             'Collecting AI Credit CDS history (need >= 2 data points)</text></svg>',
             encoding="utf-8",
         )
         return
 
-    W, H = 860, 360
-    ml, mr, mt, mb = 64, 72, 58, 48
+    W, H = 900, 390
+    ml, mr, mt, mb = 60, 225, 58, 48
     pw = W - ml - mr
     ph = H - mt - mb
 
-    orcl_vals = [p["orcl"] for p in pts if p["orcl"] is not None]
+    left_vals = [
+        p[k] for p in pts for k in ("orcl", "meta", "goog", "msft") if p[k] is not None
+    ]
     crwv_vals = [p["crwv"] for p in pts if p["crwv"] is not None]
 
-    o_min = max(0.0, math.floor((min(orcl_vals) - 20) / 25.0) * 25.0) if orcl_vals else 250.0
-    o_max = math.ceil((max(orcl_vals) + 20) / 25.0) * 25.0 if orcl_vals else 450.0
-    if o_max <= o_min:
-        o_max = o_min + 50.0
+    l_min = 0.0
+    l_max = math.ceil((max(left_vals) + 25) / 50.0) * 50.0 if left_vals else 450.0
+    if l_max < 200.0:
+        l_max = 200.0
 
     c_min = max(0.0, math.floor((min(crwv_vals) - 50) / 50.0) * 50.0) if crwv_vals else 900.0
     c_max = math.ceil((max(crwv_vals) + 50) / 50.0) * 50.0 if crwv_vals else 1500.0
@@ -333,8 +342,8 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
     def x_at(i: int) -> float:
         return ml + (i / (len(pts) - 1)) * pw
 
-    def y_orcl(v: float) -> float:
-        return mt + ph - ((v - o_min) / (o_max - o_min)) * ph
+    def y_left(v: float) -> float:
+        return mt + ph - ((v - l_min) / (l_max - l_min)) * ph
 
     def y_crwv(v: float) -> float:
         return mt + ph - ((v - c_min) / (c_max - c_min)) * ph
@@ -348,11 +357,21 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
             segs.append(f"{cmd}{x_at(i):.1f},{y_fn(p[key]):.1f}")
         return " ".join(segs)
 
-    latest_orcl = next((p for p in reversed(pts) if p["orcl"] is not None), None)
-    latest_crwv = next((p for p in reversed(pts) if p["crwv"] is not None), None)
+    left_series = [
+        ("orcl", "ORCL", "#38bdf8", 2.5),
+        ("meta", "META", "#a78bfa", 2.2),
+        ("goog", "GOOG", "#34d399", 2.2),
+        ("msft", "MSFT", "#fbbf24", 2.2),
+    ]
+
+    latest_val = {
+        k: next((p[k] for p in reversed(pts) if p[k] is not None), None)
+        for k in ("crwv", "orcl", "meta", "goog", "msft")
+    }
     peak_orcl = max((p for p in pts if p["orcl"] is not None), key=lambda x: x["orcl"], default=None)
     peak_crwv = max((p for p in pts if p["crwv"] is not None), key=lambda x: x["crwv"], default=None)
 
+    plot_right = ml + pw
     lines: List[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}">',
         '<defs>',
@@ -362,14 +381,8 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
         '  </linearGradient>',
         '</defs>',
         f'<rect width="{W}" height="{H}" rx="12" fill="url(#bgGrad)" stroke="#1e293b" stroke-width="1"/>',
-        # Header title + legend
-        '<text x="24" y="28" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="700">AI Credit Stress — 5-Year CDS Spread Trend</text>',
-        f'<text x="24" y="45" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="11">Window: {pts[0]["date"]} to {pts[-1]["date"]} ({len(pts)} sessions) · Dual Axis (bps)</text>',
-        # Legend pills on top right
-        '<circle cx="570" cy="24" r="5" fill="#38bdf8"/>',
-        f'<text x="580" y="28" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="12" font-weight="600">ORCL: {fmt_bp(latest_orcl["orcl"]) if latest_orcl else "—"}</text>',
-        '<circle cx="705" cy="24" r="5" fill="#f97316"/>',
-        f'<text x="715" y="28" fill="#e2e8f0" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="12" font-weight="600">CRWV: {fmt_bp(latest_crwv["crwv"]) if latest_crwv else "—"}</text>',
+        '<text x="24" y="28" fill="#f8fafc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="15" font-weight="700">AI Credit Stress — 5-Year CDS: Neocloud vs. ORCL vs. Hyperscalers</text>',
+        f'<text x="24" y="45" fill="#94a3b8" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,sans-serif" font-size="11">Window: {pts[0]["date"]} to {pts[-1]["date"]} ({len(pts)} sessions) · Left: ORCL/META/GOOG/MSFT · Right: CRWV (bp)</text>',
     ]
 
     # Grid lines & dual Y-axis ticks
@@ -377,19 +390,19 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
     for t in range(ticks + 1):
         frac = t / ticks
         y = mt + ph - frac * ph
-        ov = o_min + frac * (o_max - o_min)
+        lv = l_min + frac * (l_max - l_min)
         cv = c_min + frac * (c_max - c_min)
         dash = "" if t == 0 else ' stroke-dasharray="3,4"'
-        lines.append(f'<line x1="{ml}" y1="{y:.1f}" x2="{W - mr}" y2="{y:.1f}" stroke="#1e293b" stroke-width="1"{dash}/>')
-        lines.append(f'<text x="{ml - 10}" y="{y + 4:.1f}" text-anchor="end" fill="#38bdf8" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{ov:,.0f}</text>')
-        lines.append(f'<text x="{W - mr + 10}" y="{y + 4:.1f}" text-anchor="start" fill="#f97316" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{cv:,.0f}</text>')
+        lines.append(f'<line x1="{ml}" y1="{y:.1f}" x2="{plot_right}" y2="{y:.1f}" stroke="#1e293b" stroke-width="1"{dash}/>')
+        lines.append(f'<text x="{ml - 8}" y="{y + 4:.1f}" text-anchor="end" fill="#94a3b8" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{lv:,.0f}</text>')
+        lines.append(f'<text x="{plot_right + 8}" y="{y + 4:.1f}" text-anchor="start" fill="#f97316" font-family="ui-monospace,SFMono-Regular,monospace" font-size="11">{cv:,.0f}</text>')
 
-    # Axis labels
-    lines.append(f'<text x="{ml - 10}" y="{mt - 10}" text-anchor="end" fill="#38bdf8" font-family="sans-serif" font-size="10" font-weight="600">ORCL (bp)</text>')
-    lines.append(f'<text x="{W - mr + 10}" y="{mt - 10}" text-anchor="start" fill="#f97316" font-family="sans-serif" font-size="10" font-weight="600">CRWV (bp)</text>')
+    # Axis headers
+    lines.append(f'<text x="{ml - 8}" y="{mt - 10}" text-anchor="end" fill="#94a3b8" font-family="sans-serif" font-size="10" font-weight="600">ORCL / Big Tech</text>')
+    lines.append(f'<text x="{plot_right + 8}" y="{mt - 10}" text-anchor="start" fill="#f97316" font-family="sans-serif" font-size="10" font-weight="600">CRWV (bp)</text>')
 
     # X-axis labels
-    step = max(1, len(pts) // 6)
+    step = max(1, len(pts) // 5)
     for i, p in enumerate(pts):
         if i % step == 0 or i == len(pts) - 1:
             lbl = dt.datetime.strptime(p["date"], "%Y-%m-%d").strftime("%b %d")
@@ -397,32 +410,51 @@ def generate_svg_chart(history: List[Dict[str, str]], out_path: Path) -> None:
                 f'<text x="{x_at(i):.1f}" y="{H - 18}" text-anchor="middle" fill="#94a3b8" font-family="sans-serif" font-size="11">{lbl}</text>'
             )
 
-    # Series paths
-    orcl_path = build_path("orcl", y_orcl)
-    crwv_path = build_path("crwv", y_crwv)
-    if orcl_path:
-        lines.append(f'<path d="{orcl_path}" fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>')
-    if crwv_path:
-        lines.append(f'<path d="{crwv_path}" fill="none" stroke="#f97316" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>')
+    # Left-axis paths (ORCL, META, GOOG, MSFT)
+    for key, _lbl, color, sw in left_series:
+        dpath = build_path(key, y_left)
+        if dpath:
+            lines.append(f'<path d="{dpath}" fill="none" stroke="{color}" stroke-width="{sw}" stroke-linejoin="round" stroke-linecap="round"/>')
+            last_pt = next((p for p in reversed(pts) if p[key] is not None), None)
+            if last_pt:
+                idx = pts.index(last_pt)
+                lines.append(f'<circle cx="{x_at(idx):.1f}" cy="{y_left(last_pt[key]):.1f}" r="3.8" fill="{color}" stroke="#f8fafc" stroke-width="1.2"/>')
 
-    # Peak & latest point markers
+    # Right-axis path (CRWV, dashed orange so visually distinct from left-axis group)
+    crwv_path = build_path("crwv", y_crwv)
+    if crwv_path:
+        lines.append(f'<path d="{crwv_path}" fill="none" stroke="#f97316" stroke-width="2.6" stroke-dasharray="6,3" stroke-linejoin="round" stroke-linecap="round"/>')
+        last_c = next((p for p in reversed(pts) if p["crwv"] is not None), None)
+        if last_c:
+            idx = pts.index(last_c)
+            lines.append(f'<circle cx="{x_at(idx):.1f}" cy="{y_crwv(last_c["crwv"]):.1f}" r="4.2" fill="#f97316" stroke="#f8fafc" stroke-width="1.3"/>')
+
+    # Peak annotations for ORCL & CRWV
     for i, p in enumerate(pts):
         if peak_orcl and p["date"] == peak_orcl["date"] and p["orcl"] is not None:
-            x, y = x_at(i), y_orcl(p["orcl"])
-            lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>')
-            lines.append(f'<text x="{x:.1f}" y="{y - 9:.1f}" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace,monospace" font-size="11" font-weight="700">Peak {p["orcl"]:.1f}</text>')
+            x, y = x_at(i), y_left(p["orcl"])
+            lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#38bdf8" stroke="#0f172a" stroke-width="1.4"/>')
+            lines.append(f'<text x="{x:.1f}" y="{y - 8:.1f}" text-anchor="middle" fill="#7dd3fc" font-family="ui-monospace,monospace" font-size="10" font-weight="700">ORCL {p["orcl"]:.1f}</text>')
         if peak_crwv and p["date"] == peak_crwv["date"] and p["crwv"] is not None:
             x, y = x_at(i), y_crwv(p["crwv"])
-            lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.5" fill="#f97316" stroke="#0f172a" stroke-width="1.5"/>')
-            lines.append(f'<text x="{x:.1f}" y="{y - 9:.1f}" text-anchor="middle" fill="#fdba74" font-family="ui-monospace,monospace" font-size="11" font-weight="700">Peak {p["crwv"]:,.1f}</text>')
+            lines.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="4.2" fill="#f97316" stroke="#0f172a" stroke-width="1.4"/>')
+            lines.append(f'<text x="{x + 12:.1f}" y="{y - 8:.1f}" text-anchor="middle" fill="#fdba74" font-family="ui-monospace,monospace" font-size="10" font-weight="700">CRWV {p["crwv"]:,.1f}</text>')
 
-    # Latest dots
-    if latest_orcl:
-        idx = pts.index(latest_orcl)
-        lines.append(f'<circle cx="{x_at(idx):.1f}" cy="{y_orcl(latest_orcl["orcl"]):.1f}" r="4.5" fill="#38bdf8" stroke="#f8fafc" stroke-width="1.5"/>')
-    if latest_crwv:
-        idx = pts.index(latest_crwv)
-        lines.append(f'<circle cx="{x_at(idx):.1f}" cy="{y_crwv(latest_crwv["crwv"]):.1f}" r="4.5" fill="#f97316" stroke="#f8fafc" stroke-width="1.5"/>')
+    # Right-hand legend panel
+    lx = plot_right + 62
+    ly = mt + 12
+    lines.append(f'<text x="{lx}" y="{ly}" fill="#f97316" font-family="sans-serif" font-size="10" font-weight="700">NEOCLOUD (RIGHT AXIS)</text>')
+    lines.append(f'<line x1="{lx}" y1="{ly + 18}" x2="{lx + 18}" y2="{ly + 18}" stroke="#f97316" stroke-width="2.6" stroke-dasharray="5,3"/>')
+    lines.append(f'<text x="{lx + 24}" y="{ly + 22}" fill="#f8fafc" font-family="sans-serif" font-size="12" font-weight="700">CRWV</text>')
+    lines.append(f'<text x="{W - 18}" y="{ly + 22}" text-anchor="end" fill="#fdba74" font-family="ui-monospace,monospace" font-size="12" font-weight="700">{fmt_bp(latest_val["crwv"])}</text>')
+
+    ly2 = ly + 56
+    lines.append(f'<text x="{lx}" y="{ly2}" fill="#94a3b8" font-family="sans-serif" font-size="10" font-weight="700">ORCL &amp; HYPERSCALERS (LEFT)</text>')
+    for idx, (key, lbl, color, _sw) in enumerate(left_series):
+        row_y = ly2 + 22 + idx * 28
+        lines.append(f'<line x1="{lx}" y1="{row_y}" x2="{lx + 18}" y2="{row_y}" stroke="{color}" stroke-width="2.6"/>')
+        lines.append(f'<text x="{lx + 24}" y="{row_y + 4}" fill="#f8fafc" font-family="sans-serif" font-size="12" font-weight="600">{lbl}</text>')
+        lines.append(f'<text x="{W - 18}" y="{row_y + 4}" text-anchor="end" fill="#cbd5e1" font-family="ui-monospace,monospace" font-size="12">{fmt_bp(latest_val[key])}</text>')
 
     lines.append("</svg>")
     out_path.write_text("\n".join(lines), encoding="utf-8")
@@ -439,14 +471,19 @@ def classify_regime(orcl_bp: Optional[float], crwv_bp: Optional[float]) -> Tuple
 
 
 def build_markdown(
-    orcl_data: Dict,
-    crwv_data: Dict,
+    series_map: Dict[str, Dict],
     peers: List[Dict],
     news: List[Dict[str, str]],
     chart_url: str,
 ) -> str:
     now_utc = dt.datetime.now(dt.timezone.utc)
     now_hkt = now_utc + dt.timedelta(hours=8)
+
+    orcl_data = series_map["ORCL"]
+    crwv_data = series_map["CRWV"]
+    meta_data = series_map["META"]
+    goog_data = series_map["GOOG"]
+    msft_data = series_map["MSFT"]
 
     o_latest = orcl_data["latest"] or {}
     c_latest = crwv_data["latest"] or {}
@@ -480,7 +517,7 @@ def build_markdown(
 
     if chart_url:
         lines += [
-            "### 5-Year CDS Trend (ORCL vs. CRWV)",
+            "### 5-Year CDS Trend (CRWV vs. ORCL vs. Hyperscalers: META, GOOG, MSFT)",
             "",
             f"![AI Credit Stress 5Y CDS Trend]({chart_url})",
             "",
@@ -501,32 +538,32 @@ def build_markdown(
             )
         lines.append("")
 
-    # Last 7 trading sessions table
+    # Last 7 trading sessions table across all 5 tracked issuers
     all_dates = sorted(
         set(orcl_data["sorted_dates"]) | set(crwv_data["sorted_dates"]),
         reverse=True,
     )[:7]
     if all_dates:
         lines += [
-            "### Recent 7-Session Settlement Tape",
+            "### Recent 7-Session Settlement Tape (5Y CDS, bp)",
             "",
-            "| Date | ORCL 5Y CDS | ORCL 1D | CRWV 5Y CDS | CRWV 1D |",
-            "| :--- | ---: | ---: | ---: | ---: |",
+            "| Date | CRWV | ORCL | META | GOOG | MSFT |",
+            "| :--- | ---: | ---: | ---: | ---: | ---: |",
         ]
         for d in all_dates:
-            od = orcl_data["daily"].get(d)
-            cd = crwv_data["daily"].get(d)
-            lines.append(
-                f"| {d} | {fmt_bp(od['spread_bp']) if od else '—'} | {fmt_chg(od['change_bp']) if od else '—'} | {fmt_bp(cd['spread_bp']) if cd else '—'} | {fmt_chg(cd['change_bp']) if cd else '—'} |"
-            )
+            vals = []
+            for ds in (crwv_data, orcl_data, meta_data, goog_data, msft_data):
+                row = ds["daily"].get(d)
+                vals.append(fmt_bp(row["spread_bp"]) if row else "—")
+            lines.append(f"| {d} | {vals[0]} | {vals[1]} | {vals[2]} | {vals[3]} | {vals[4]} |")
         lines.append("")
 
     # Portfolio read-across
     lines += [
         "### Portfolio Read-Across (`NBIS`, `EROC`, `BE`)",
         "",
-        "- **Neocloud Multiple (`NBIS`):** `CRWV` 5Y CDS is the real-time credit sentiment gauge for GPU cloud buildouts. Sustained tightening below **1,000 bp** removes sector-wide financing overhang; re-widening above **1,300 bp** signals renewed funding pressure.",
-        "- **AI Data Center & Power Offtakers (`BE`, `EROC`):** `ORCL` 5Y CDS tracks hyperscaler/AI lease counterparty stress (including Bloom Energy's Oracle fuel-cell deployments). Watch **300 bp** (normalization) vs. **400 bp** (acute fallen-angel stress).",
+        "- **Neocloud vs. Hyperscaler Spread (`NBIS`):** `CRWV` (~1,150+ bp) trades >10x–25x wider than hyperscalers (`META`/`GOOG`/`MSFT` at 43–106 bp), showing credit stress is concentrated in leveraged balance sheets rather than AI demand itself. Tightening in `CRWV` below **1,000 bp** removes neocloud multiple overhang.",
+        "- **AI Data Center & Power Offtakers (`BE`, `EROC`):** `ORCL` (~356 bp) trades 3x–8x wider than hyperscaler peers (`META`/`GOOG`/`MSFT`). Watch **300 bp** (normalization) vs. **400 bp** (acute fallen-angel stress).",
         "",
     ]
 
@@ -542,7 +579,7 @@ def build_markdown(
 
     lines += [
         "",
-        f"_Generated at {now_utc.strftime('%Y-%m-%d %H:%M UTC')} · Source: [Gloom Data ORCL]({GLOOM_URLS['ORCL']}), [Gloom Data CRWV]({GLOOM_URLS['CRWV']}), Google News RSS._",
+        f"_Generated at {now_utc.strftime('%Y-%m-%d %H:%M UTC')} · Source: [Gloom Data]({GLOOM_URLS['ORCL']}) (ORCL, CRWV, META, GOOG, MSFT), Google News RSS._",
     ]
     return "\n".join(lines) + "\n"
 
@@ -555,27 +592,34 @@ def main() -> int:
     ap.add_argument("--chart-url", default="", help="Public URL to embed SVG chart in markdown")
     args = ap.parse_args()
 
-    orcl_data = fetch_gloom_cds("ORCL")
-    crwv_data = fetch_gloom_cds("CRWV")
+    series_map = {tkr: fetch_gloom_cds(tkr) for tkr in ("ORCL", "CRWV", "META", "GOOG", "MSFT")}
 
-    peers = crwv_data["peers"] or orcl_data["peers"]
+    peers = series_map["CRWV"]["peers"] or series_map["ORCL"]["peers"]
     peer_by_tkr = {p["ticker"]: p for p in peers}
 
-    # Merge into history CSV
+    # Merge all 5 daily histories into CSV
     history_path = Path(args.history)
     rows = load_history(history_path)
 
-    all_dates = sorted(set(orcl_data["sorted_dates"]) | set(crwv_data["sorted_dates"]))
+    all_dates = sorted(
+        set().union(*(ds["sorted_dates"] for ds in series_map.values()))
+    )
+    field_map = {
+        "ORCL": "orcl_5y_bp",
+        "CRWV": "crwv_5y_bp",
+        "META": "meta_5y_bp",
+        "GOOG": "goog_5y_bp",
+        "MSFT": "msft_5y_bp",
+    }
     for d in all_dates:
         rec = rows.get(d, {k: "" for k in HISTORY_FIELDS})
         rec["date"] = d
-        if d in orcl_data["daily"]:
-            rec["orcl_5y_bp"] = f"{orcl_data['daily'][d]['spread_bp']:.1f}"
-        if d in crwv_data["daily"]:
-            rec["crwv_5y_bp"] = f"{crwv_data['daily'][d]['spread_bp']:.1f}"
+        for tkr, col in field_map.items():
+            if d in series_map[tkr]["daily"]:
+                rec[col] = f"{series_map[tkr]['daily'][d]['spread_bp']:.1f}"
         rows[d] = rec
 
-    # Attach latest peer snapshot onto the most recent date
+    # Attach latest peer snapshot for remaining non-charted peers onto the most recent date
     if all_dates:
         latest_d = all_dates[-1]
         rec = rows[latest_d]
@@ -583,8 +627,6 @@ def main() -> int:
             ("SFTBY", "sftby_5y_bp"),
             ("NVDA", "nvda_5y_bp"),
             ("AVGO", "avgo_5y_bp"),
-            ("META", "meta_5y_bp"),
-            ("MSFT", "msft_5y_bp"),
         ]:
             if tkr in peer_by_tkr and peer_by_tkr[tkr]["spread_bp"] is not None:
                 rec[field] = f"{peer_by_tkr[tkr]['spread_bp']:.1f}"
@@ -594,14 +636,14 @@ def main() -> int:
     generate_svg_chart(ordered_history, Path(args.chart))
 
     news = fetch_credit_news(limit=6)
-    md = build_markdown(orcl_data, crwv_data, peers, news, args.chart_url)
+    md = build_markdown(series_map, peers, news, args.chart_url)
     Path(args.output).write_text(md, encoding="utf-8")
 
-    print(
-        f"OK: ORCL={fmt_bp(orcl_data['latest']['spread_bp'] if orcl_data['latest'] else None)} | "
-        f"CRWV={fmt_bp(crwv_data['latest']['spread_bp'] if crwv_data['latest'] else None)} | "
-        f"history_rows={len(ordered_history)} | news={len(news)}"
+    summary_str = " | ".join(
+        f"{t}={fmt_bp(series_map[t]['latest']['spread_bp'] if series_map[t]['latest'] else None)}"
+        for t in ("CRWV", "ORCL", "META", "GOOG", "MSFT")
     )
+    print(f"OK: {summary_str} | history_rows={len(ordered_history)} | news={len(news)}")
     return 0
 
 

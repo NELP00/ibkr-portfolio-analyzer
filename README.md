@@ -6,7 +6,7 @@ Automated daily market intelligence monitors powered by **GitHub Actions** and s
 
 ## 1. Automated Daily Market Monitors (GitHub Actions)
 
-This repository runs **5 automated daily market monitors** via **GitHub Actions** (Python 3.12 stdlib only, zero external pip dependencies). Each monitor posts a rolling briefing to a dedicated GitHub Issue and publishes its latest Markdown report to [`data/reports/`](./data/reports) for the hosted web dashboard.
+This repository runs **6 automated daily market monitors** via **GitHub Actions** (Python 3.12 stdlib only, zero external pip dependencies). Each monitor posts a rolling briefing to a dedicated GitHub Issue and publishes its latest Markdown report to [`data/reports/`](./data/reports) for the hosted web dashboard.
 
 ### Daily Schedule (Hong Kong Time / UTC)
 
@@ -14,9 +14,10 @@ This repository runs **5 automated daily market monitors** via **GitHub Actions*
 | :--- | :--- | :--- | :--- |
 | **Stocks Watchlist** (`NBIS`, `EROC`, `BE`, `RKT`, …) | **06:00 HKT** (`0 22 * * *` UTC) | [`.github/workflows/stocks-daily-monitor.yml`](./.github/workflows/stocks-daily-monitor.yml) · [`scripts/monitor_stock.py`](./scripts/monitor_stock.py) | One rolling issue per ticker (`#1`–`#4`, …) · [`data/watchlist.json`](./data/watchlist.json) |
 | **GPU Rental Pricing** | **06:20 HKT** (`20 22 * * *` UTC) | [`.github/workflows/gpu-rent-daily-monitor.yml`](./.github/workflows/gpu-rent-daily-monitor.yml) · [`scripts/monitor_gpu_rent.py`](./scripts/monitor_gpu_rent.py) | Issue `#7` · [`data/gpu-rent-history.csv`](./data/gpu-rent-history.csv), [`data/gpu-market-index.csv`](./data/gpu-market-index.csv), [`data/gpu-rent-trend.svg`](./data/gpu-rent-trend.svg) |
-| **FedWatch & US Rates** | **06:25 HKT** (`25 22 * * *` UTC) | [`.github/workflows/fedwatch-daily-monitor.yml`](./.github/workflows/fedwatch-daily-monitor.yml) · [`scripts/monitor_fedwatch.py`](./scripts/monitor_fedwatch.py) | Issue `#6` · `data/reports/fedwatch.md` |
+| **FedWatch & US Rates** | **06:25 HKT** (`25 22 * * *` UTC) | [`.github/workflows/fedwatch-daily-monitor.yml`](./.github/workflows/fedwatch-daily-monitor.yml) · [`scripts/monitor_fedwatch.py`](./scripts/monitor_fedwatch.py) | Issue `#6` · [`data/fedwatch-history.csv`](./data/fedwatch-history.csv), [`data/fedwatch-trend.svg`](./data/fedwatch-trend.svg) |
 | **AI Credit Stress (5Y CDS)** | **06:30 HKT** (`30 22 * * *` UTC) | [`.github/workflows/ai-credit-daily-monitor.yml`](./.github/workflows/ai-credit-daily-monitor.yml) · [`scripts/monitor_ai_credit.py`](./scripts/monitor_ai_credit.py) | Issue `#8` · [`data/ai-credit-history.csv`](./data/ai-credit-history.csv), [`data/ai-credit-trend.svg`](./data/ai-credit-trend.svg) |
 | **Systematic Flows & Positioning** | **06:35 HKT** (`35 22 * * *` UTC) | [`.github/workflows/positioning-daily-monitor.yml`](./.github/workflows/positioning-daily-monitor.yml) · [`scripts/monitor_positioning.py`](./scripts/monitor_positioning.py) | Issue `#9` · [`data/positioning-history.csv`](./data/positioning-history.csv), [`data/positioning-trend.svg`](./data/positioning-trend.svg) |
+| **Cybersecurity Theme** | **06:40 HKT** (`40 22 * * *` UTC) | [`.github/workflows/cybersecurity-daily-monitor.yml`](./.github/workflows/cybersecurity-daily-monitor.yml) · [`scripts/monitor_cybersecurity.py`](./scripts/monitor_cybersecurity.py) | Issue `#10` · [`data/cybersecurity-history.csv`](./data/cybersecurity-history.csv), [`data/cybersecurity-trend.svg`](./data/cybersecurity-trend.svg) |
 
 ### What Each Monitor Tracks
 

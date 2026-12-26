@@ -48,6 +48,9 @@
         if (url.includes('fedwatch-trend.svg')) {
           return `<img src="/api/fedwatch-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
         }
+        if (url.includes('cybersecurity-trend.svg')) {
+          return `<img src="/api/cybersecurity-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
+        }
         return '';
       }
     );
@@ -234,6 +237,21 @@
         if (s.skew) parts.push(`SKEW ${s.skew}`);
         if (s.ctaScore) parts.push(`CTA ${s.ctaScore}`);
         footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
+      } else if (m.id === 'cybersecurity') {
+        const regime = s.regime || 'THEME';
+        const isWarn = regime.includes('PARABOLIC') || regime.includes('COMPRESSION');
+        const isPos = regime.includes('LEADERSHIP') || regime.includes('DEMAND');
+        const pillClass = isWarn ? 'pill-neg' : isPos ? 'pill-pos' : 'pill-neu';
+        const shortRegime = regime
+          .replace('PARABOLIC / CROWDED BREAKOUT', 'PARABOLIC')
+          .replace('MULTIPLE COMPRESSION / RISK-OFF', 'RISK-OFF')
+          .replace('AI-SAFE-HAVEN LEADERSHIP', 'LEADING');
+        primaryHtml = `<span>${escapeHtml(s.cibr1m ? `CIBR ${s.cibr1m}` : '—')}</span><span class="${pillClass}">${escapeHtml(shortRegime)}</span>`;
+        const parts = [];
+        if (s.vsIgv1m) parts.push(`vs IGV ${s.vsIgv1m}`);
+        if (s.medPs) parts.push(`P/S ${s.medPs}`);
+        if (s.kev30d) parts.push(`KEV ${s.kev30d}`);
+        footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
       }
 
       card.innerHTML = `
@@ -283,6 +301,8 @@
       chartBanner = `<h3>VIX Term Structure</h3><img src="/api/positioning-trend.svg?t=${Date.now()}" alt="VIX vs VIX3M Term Structure" />`;
     } else if (m.id === 'fedwatch' && !m.markdown.includes('fedwatch-trend.svg')) {
       chartBanner = `<h3>US Rates & Real Yield Trend</h3><img src="/api/fedwatch-trend.svg?t=${Date.now()}" alt="US Treasury Nominal, Real Yield and Breakeven Trend" />`;
+    } else if (m.id === 'cybersecurity' && !m.markdown.includes('cybersecurity-trend.svg')) {
+      chartBanner = `<h3>Threat Velocity & Theme Strength</h3><img src="/api/cybersecurity-trend.svg?t=${Date.now()}" alt="Cybersecurity Threat Velocity and Theme Strength" />`;
     }
 
     el.innerHTML = `

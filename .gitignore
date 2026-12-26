@@ -20,6 +20,7 @@ __pycache__/
 !data/ai-credit-history.csv
 !data/positioning-history.csv
 !data/fedwatch-history.csv
+!data/cybersecurity-history.csv
 
 # Track web dashboard files
 !web/package.json

@@ -72,6 +72,15 @@ const MACRO_MONITORS = [
     issueTitle: 'Systematic Flows & Positioning Daily Monitor',
     fallbackIssueNumber: 9,
   },
+  {
+    id: 'cybersecurity',
+    label: 'Cybersecurity',
+    subtitle: 'ETFs, Comps & CISA KEV',
+    category: 'macro',
+    scheduleHkt: '06:40 HKT',
+    issueTitle: 'Cybersecurity Theme Daily Monitor',
+    fallbackIssueNumber: 10,
+  },
 ];
 
 const DEFAULT_WATCHLIST = [
@@ -95,6 +104,7 @@ let svgCache = { fetchedAt: 0, body: null };
 let aiCreditSvgCache = { fetchedAt: 0, body: null };
 let positioningSvgCache = { fetchedAt: 0, body: null };
 let fedwatchSvgCache = { fetchedAt: 0, body: null };
+let cybersecuritySvgCache = { fetchedAt: 0, body: null };
 let secTickersCache = { fetchedAt: 0, map: new Map() };
 
 function githubHeaders(token = '') {
@@ -334,6 +344,17 @@ function extractSummaryMetrics(monitor, markdown) {
     if (skewMatch) summary.skew = skewMatch[1].trim();
     const ctaMatch = markdown.match(/Composite Score\s+\*\*([+-]?\d+)\s*\/\s*100\*\*/);
     if (ctaMatch) summary.ctaScore = ctaMatch[1].trim();
+  } else if (monitor.id === 'cybersecurity') {
+    const regimeMatch = markdown.match(/\*\*Theme Regime:\s*`([^`]+)`\*\*/);
+    if (regimeMatch) summary.regime = regimeMatch[1].trim();
+    const cibrMatch = markdown.match(/`CIBR`\s+\*\*([+-]?[\d.]+%)\*\*\s+1M/);
+    if (cibrMatch) summary.cibr1m = cibrMatch[1].trim();
+    const vsIgvMatch = markdown.match(/vs\s+`IGV`\s+\*\*([+-]?[\d.]+%)\*\*\s+1M/);
+    if (vsIgvMatch) summary.vsIgv1m = vsIgvMatch[1].trim();
+    const kevMatch = markdown.match(/\*\*30D:\s*(\d+)\*\*/);
+    if (kevMatch) summary.kev30d = kevMatch[1].trim();
+    const psMatch = markdown.match(/Median P\/S\s+\*\*([\d.]+x)\*\*/);
+    if (psMatch) summary.medPs = psMatch[1].trim();
   }
   return summary;
 }
@@ -347,6 +368,7 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
     aiCreditSvgCache = { fetchedAt: 0, body: null };
     positioningSvgCache = { fetchedAt: 0, body: null };
     fedwatchSvgCache = { fetchedAt: 0, body: null };
+    cybersecuritySvgCache = { fetchedAt: 0, body: null };
   }
   if (!canBypassCache && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
     return monitorsCache.payload;
@@ -521,6 +543,20 @@ async function loadFedwatchSvg(forceRefresh = false, token = '') {
     `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/fedwatch-trend.svg`
   );
   fedwatchSvgCache = { fetchedAt: now, body };
+  return body;
+}
+
+async function loadCybersecuritySvg(forceRefresh = false, token = '') {
+  const now = Date.now();
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - cybersecuritySvgCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && cybersecuritySvgCache.body && now - cybersecuritySvgCache.fetchedAt < CACHE_TTL_MS) {
+    return cybersecuritySvgCache.body;
+  }
+  const body = await fetchText(
+    `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/cybersecurity-trend.svg`
+  );
+  cybersecuritySvgCache = { fetchedAt: now, body };
   return body;
 }
 
@@ -770,6 +806,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/cybersecurity-trend.svg') {
+      const force = reqUrl.searchParams.get('refresh') === '1';
+      try {
+        const svg = await loadCybersecuritySvg(force, reqToken);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(svg);
+      } catch (err) {
+        res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Cybersecurity trend chart temporarily unavailable');
+      }
+      return;
+    }
+
     if (pathname.startsWith('/brief/') && req.method === 'GET') {
       const rawSlug = pathname.slice('/brief/'.length).replace(/\/+$/, '');
       const wantsMd = rawSlug.endsWith('.md') || reqUrl.searchParams.get('format') === 'md';
@@ -795,6 +848,11 @@ const server = http.createServer(async (req, res) => {
           ids: ['positioning', 'fedwatch', 'ai-credit'],
           includeCsvs: [],
         },
+        cybersecurity: {
+          title: 'Cybersecurity Theme & Threat Telemetry Briefing',
+          ids: ['cybersecurity', 'positioning', 'fedwatch'],
+          includeCsvs: [],
+        },
         all: {
           title: 'Full Daily Market Monitors Briefing',
           ids: null,
@@ -804,7 +862,7 @@ const server = http.createServer(async (req, res) => {
       const hub = hubDefs[hubKey];
       if (!hub) {
         res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Unknown brief hub. Valid hubs: ai-infra, power-grid, rates-housing, positioning, all');
+        res.end('Unknown brief hub. Valid hubs: ai-infra, power-grid, rates-housing, positioning, cybersecurity, all');
         return;
       }
 

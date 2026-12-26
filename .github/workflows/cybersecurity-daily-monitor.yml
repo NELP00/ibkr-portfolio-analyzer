@@ -1,0 +1,67 @@
+name: Cybersecurity Theme Daily Monitor
+
+on:
+  schedule:
+    # Runs daily at 22:40 UTC (06:40 AM Hong Kong Time)
+    - cron: '40 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  monitor-cybersecurity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate Cybersecurity Theme daily briefing
+        run: |
+          python3 scripts/monitor_cybersecurity.py \
+            --output cybersecurity-digest.md \
+            --history data/cybersecurity-history.csv \
+            --chart data/cybersecurity-trend.svg \
+            --chart-url "https://raw.githubusercontent.com/${{ github.repository }}/main/data/cybersecurity-trend.svg"
+          cat cybersecurity-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue & publish report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="Cybersecurity Theme Daily Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for the **Cybersecurity Theme** (ETFs vs. IGV/QQQ, 12-stock sub-sector valuation & positioning comps, CISA KEV zero-day velocity, SEC 8-K Item 1.05 material breaches, and curated AI-security headlines). Subscribe to this issue to receive daily updates at 6:40 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file cybersecurity-digest.md
+          python3 scripts/publish_report.py \
+            --id cybersecurity \
+            --input cybersecurity-digest.md \
+            --issue-number "$ISSUE_NUM" \
+            --repo "${{ github.repository }}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/cybersecurity-history.csv data/cybersecurity-trend.svg data/reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update latest Cybersecurity Theme report & chart [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

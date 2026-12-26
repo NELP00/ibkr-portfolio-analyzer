@@ -95,6 +95,7 @@ const MIME_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
   '.svg': 'image/svg+xml; charset=utf-8',
+  '.png': 'image/png',
   '.json': 'application/json; charset=utf-8',
   '.ico': 'image/x-icon',
 };
@@ -570,7 +571,7 @@ function sendJson(res, status, data) {
   res.end(body);
 }
 
-function serveStatic(res, filePath) {
+function serveStatic(res, filePath, cacheControl = '') {
   const resolved = path.resolve(__dirname, filePath);
   if (!resolved.startsWith(__dirname + path.sep)) {
     res.writeHead(403, SECURITY_HEADERS);
@@ -584,10 +585,14 @@ function serveStatic(res, filePath) {
       return;
     }
     const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, {
+    const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
-    });
+    };
+    if (cacheControl) {
+      headers['Cache-Control'] = cacheControl;
+    }
+    res.writeHead(200, headers);
     res.end(content);
   });
 }
@@ -930,7 +935,11 @@ const server = http.createServer(async (req, res) => {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b1120" />
   <title>${esc(hub.title)} — Daily Market Monitors</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="icon" href="/favicon.ico" sizes="any" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   <style>
     body { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: #0b1120; color: #e2e8f0; max-width: 960px; margin: 0 auto; padding: 24px; line-height: 1.5; }
     a { color: #60a5fa; }
@@ -967,6 +976,15 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/app.js') {
       return serveStatic(res, 'app.js');
+    }
+    if (pathname === '/favicon.svg') {
+      return serveStatic(res, 'favicon.svg', 'public, max-age=86400');
+    }
+    if (pathname === '/favicon.ico') {
+      return serveStatic(res, 'favicon.ico', 'public, max-age=86400');
+    }
+    if (pathname === '/apple-touch-icon.png') {
+      return serveStatic(res, 'apple-touch-icon.png', 'public, max-age=86400');
     }
 
     res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });

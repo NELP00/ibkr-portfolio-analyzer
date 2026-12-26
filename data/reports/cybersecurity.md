@@ -1,4 +1,4 @@
-## Cybersecurity Theme Daily Briefing — 2026-12-26 20:31 HKT
+## Cybersecurity Theme Daily Briefing — 2026-12-26 20:33 HKT
 
 **Theme Regime: `PARABOLIC / CROWDED BREAKOUT`**
 > **Desk Stance:** Powerful institutional rotation into Cyber as an AI-proof software shelter, but short-term stretch is extreme (`CIBR` +26.3% 1M) while 10Y Real Yield sits at **2.87%**. Avoid chasing extended breakouts; stage entries on 20-DMA pullbacks or pair **Long Cyber Platform Leaders vs. Short Legacy SaaS (`IGV`)**.

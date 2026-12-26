@@ -1,4 +1,4 @@
-## Systematic Flows & Positioning Daily Briefing — 2026-12-26 19:39 HKT
+## Systematic Flows & Positioning Daily Briefing — 2026-12-26 19:41 HKT
 
 **Positioning Regime: `STOCK-PICKER GRIND`**
 > **Desk Stance:** Balanced systematic flows without acute forced selling or extreme crowding. Let idiosyncratic catalysts (GPU rent spreads, CDS thresholds, earnings) drive sizing.

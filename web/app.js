@@ -206,7 +206,9 @@
       } else if (m.id === 'positioning') {
         const regime = s.regime || 'FLOWS';
         const pillClass =
-          regime === 'MECHANICAL FLUSH' || regime === 'CROWDED / AIR-POCKET'
+          regime === 'MECHANICAL FLUSH' ||
+          regime === 'CROWDED / AIR-POCKET' ||
+          regime === 'FRAGILE / TRIGGER CLIFF'
             ? 'pill-neg'
             : regime === 'ASYMMETRIC LONG'
               ? 'pill-pos'
@@ -214,6 +216,7 @@
         primaryHtml = `<span>${escapeHtml(s.vix ? `VIX ${s.vix}` : '—')}</span><span class="${pillClass}">${escapeHtml(regime)}</span>`;
         const parts = [];
         if (s.vixRatio) parts.push(`VIX/3M ${s.vixRatio}`);
+        if (s.skew) parts.push(`SKEW ${s.skew}`);
         if (s.ctaScore) parts.push(`CTA ${s.ctaScore}`);
         footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
       }

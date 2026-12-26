@@ -325,6 +325,8 @@ function extractSummaryMetrics(monitor, markdown) {
     if (vixMatch) summary.vix = vixMatch[1].trim();
     const ratioMatch = markdown.match(/Ratio\s+\*\*([\d.]+)\*\*/);
     if (ratioMatch) summary.vixRatio = ratioMatch[1].trim();
+    const skewMatch = markdown.match(/SKEW\s+\*\*([\d.]+)\*\*/);
+    if (skewMatch) summary.skew = skewMatch[1].trim();
     const ctaMatch = markdown.match(/Composite Score\s+\*\*([+-]?\d+)\s*\/\s*100\*\*/);
     if (ctaMatch) summary.ctaScore = ctaMatch[1].trim();
   }

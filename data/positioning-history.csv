@@ -1,2 +1,2 @@
-date,vix,vix3m,vix_ratio,spy_price,qqq_price,cta_score,vol_ctrl_alloc_pct,es_lev_net,nq_lev_net,regime
-2026-12-24,14.82,18.71,0.792,740.23,680.84,-4,70.9,-376183,-9957,STOCK-PICKER GRIND
+date,vix,vix3m,vix_ratio,vix9d,vvix,skew,spy_price,qqq_price,cta_score,rv_1w,rv_1m,vol_ctrl_alloc_pct,vol_ctrl_flow,smh_sma200,mtum_sma200,es_lev_net,nq_lev_net,regime
+2026-12-24,14.82,18.71,0.792,11.71,79.12,152.37,740.23,680.84,-4,9.3,13.8,70.9,MECHANICAL BUYING,-15.24,-7.55,-376183,-9957,FRAGILE / TRIGGER CLIFF

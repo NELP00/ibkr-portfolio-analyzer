@@ -3,6 +3,7 @@
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
+const crypto = require('node:crypto');
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
@@ -15,8 +16,15 @@ const SEC_TICKERS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 const MAX_WATCHLIST_SIZE = 25;
 
 const REPO_OWNER = GITHUB_REPO.split('/')[0];
+const AUTHORIZED_USERS = new Set(
+  (process.env.AUTHORIZED_GITHUB_USERS || REPO_OWNER)
+    .split(',')
+    .map((u) => u.trim().toLowerCase())
+    .filter(Boolean)
+);
 const TRUSTED_ISSUE_AUTHORS = new Set(['github-actions[bot]', REPO_OWNER]);
 const TRUSTED_COMMENT_AUTHORS = new Set(['github-actions[bot]']);
+const authCache = new Map(); // sha256(token) -> { login, expiresAt }
 
 const SECURITY_HEADERS = {
   'Content-Security-Policy':
@@ -484,6 +492,56 @@ function serveStatic(res, filePath) {
   });
 }
 
+async function verifyAuthorizedToken(token) {
+  if (!token) {
+    const err = new Error('Authorization required. Only authorized users can manage daily monitors.');
+    err.status = 401;
+    throw err;
+  }
+
+  const key = crypto.createHash('sha256').update(token).digest('hex');
+  const cached = authCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) {
+    return cached.login;
+  }
+
+  let user;
+  try {
+    user = await fetchJson('https://api.github.com/user', token);
+  } catch {
+    const err = new Error('Invalid or expired GitHub token.');
+    err.status = 401;
+    throw err;
+  }
+
+  const login = String(user?.login || '').trim();
+  if (!login || !AUTHORIZED_USERS.has(login.toLowerCase())) {
+    const err = new Error(`Access denied: GitHub account "${login || 'unknown'}" is not authorized to manage monitors.`);
+    err.status = 403;
+    throw err;
+  }
+
+  let repoInfo;
+  try {
+    repoInfo = await fetchJson(`https://api.github.com/repos/${GITHUB_REPO}`, token);
+  } catch {
+    const err = new Error(`Token does not have access to ${GITHUB_REPO}.`);
+    err.status = 403;
+    throw err;
+  }
+
+  if (!repoInfo?.permissions?.push) {
+    const err = new Error(`Token lacks write (push) permission on ${GITHUB_REPO}.`);
+    err.status = 403;
+    throw err;
+  }
+
+  // Keep cache bounded and short-lived (5 min)
+  if (authCache.size > 50) authCache.clear();
+  authCache.set(key, { login, expiresAt: Date.now() + CACHE_TTL_MS });
+  return login;
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
@@ -494,6 +552,11 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { status: 'ok', timestamp: new Date().toISOString() });
     }
 
+    if (pathname === '/api/auth/verify' && req.method === 'POST') {
+      const login = await verifyAuthorizedToken(reqToken);
+      return sendJson(res, 200, { ok: true, user: login, repo: GITHUB_REPO });
+    }
+
     if (pathname === '/api/monitors' && req.method === 'GET') {
       const force = reqUrl.searchParams.get('refresh') === '1';
       const data = await loadMonitorsData(force, reqToken);
@@ -501,11 +564,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/watchlist/add' && req.method === 'POST') {
-      if (!reqToken) {
-        return sendJson(res, 401, {
-          error: 'GitHub Fine-Grained Token required. Save your token in Manage Tickers first.',
-        });
-      }
+      await verifyAuthorizedToken(reqToken);
       const body = await readBodyJson(req);
       const ticker = String(body.ticker || '').trim().toUpperCase();
       if (!/^[A-Z0-9.-]{1,10}$/.test(ticker)) {
@@ -553,11 +612,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/watchlist/remove' && req.method === 'POST') {
-      if (!reqToken) {
-        return sendJson(res, 401, {
-          error: 'GitHub Fine-Grained Token required. Save your token in Manage Tickers first.',
-        });
-      }
+      await verifyAuthorizedToken(reqToken);
       const body = await readBodyJson(req);
       const ticker = String(body.ticker || '').trim().toUpperCase();
       if (!ticker) {
@@ -576,11 +631,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (pathname === '/api/watchlist/run' && req.method === 'POST') {
-      if (!reqToken) {
-        return sendJson(res, 401, {
-          error: 'GitHub Fine-Grained Token required to trigger a manual run.',
-        });
-      }
+      await verifyAuthorizedToken(reqToken);
       const body = await readBodyJson(req);
       const ticker = String(body.ticker || '').trim().toUpperCase();
       await triggerStockWorkflow(ticker, reqToken);

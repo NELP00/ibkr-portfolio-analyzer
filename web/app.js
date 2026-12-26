@@ -294,12 +294,13 @@
 
   document.getElementById('refreshBtn').addEventListener('click', () => fetchMonitors(true));
 
-  // --- Manage Tickers Modal (Browser-Stored GitHub Fine-Grained Token) ---
+  // --- Manage Tickers Modal (Owner-Only Authorization via GitHub API) ---
   const TOKEN_KEY = 'ibkr_monitor_gh_token';
   const manageModal = document.getElementById('manageModal');
   const modalStatus = document.getElementById('modalStatus');
   const tokenStatusPill = document.getElementById('tokenStatusPill');
   const ghTokenInput = document.getElementById('ghTokenInput');
+  let authorizedUser = null;
 
   function getSavedToken() {
     try {
@@ -309,17 +310,46 @@
     }
   }
 
+  function setControlsLocked(locked) {
+    const ids = ['newTickerInput', 'newCompanyInput', 'addTickerSubmit', 'runAllStocksBtn'];
+    ids.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.disabled = locked;
+    });
+    document.querySelectorAll('#watchlistRows .js-run-ticker, #watchlistRows .js-remove-ticker').forEach((btn) => {
+      btn.disabled = locked;
+    });
+  }
+
   function updateTokenStatusUi() {
-    const has = Boolean(getSavedToken());
-    if (has) {
+    if (authorizedUser) {
       tokenStatusPill.className = 'pill-pos';
-      tokenStatusPill.textContent = 'Token Saved';
-      ghTokenInput.placeholder = '•••••••••••• (saved in browser)';
+      tokenStatusPill.textContent = `✓ Authorized (${authorizedUser})`;
+      ghTokenInput.placeholder = `Verified as ${authorizedUser}`;
+      setControlsLocked(false);
+    } else if (getSavedToken()) {
+      tokenStatusPill.className = 'pill-neu';
+      tokenStatusPill.textContent = 'Verifying…';
+      ghTokenInput.placeholder = '•••••••••••• (verifying saved token)';
+      setControlsLocked(true);
     } else {
       tokenStatusPill.className = 'pill-neu';
-      tokenStatusPill.textContent = 'Token Not Set';
+      tokenStatusPill.textContent = 'Locked — Read Only';
       ghTokenInput.placeholder = 'github_pat_...';
+      setControlsLocked(true);
     }
+  }
+
+  async function verifyTokenWithServer(token) {
+    const res = await fetch('/api/auth/verify', {
+      method: 'POST',
+      headers: { 'X-GitHub-Token': token },
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Authorization failed (HTTP ${res.status})`);
+    }
+    return data.user;
   }
 
   function setModalStatus(msg, type = 'info') {
@@ -339,6 +369,7 @@
       container.innerHTML = '<p class="muted small">No stock tickers configured yet.</p>';
       return;
     }
+    const disabledAttr = authorizedUser ? '' : ' disabled';
     container.innerHTML = list
       .map(
         (w) => `
@@ -348,8 +379,8 @@
             <span class="muted small">${w.cik ? `SEC CIK ${escapeHtml(w.cik)}` : 'SEC CIK auto'}</span>
           </div>
           <div class="watchlist-item-actions">
-            <button type="button" class="btn-secondary btn-sm js-run-ticker" data-ticker="${escapeHtml(w.ticker)}">▶ Run</button>
-            <button type="button" class="btn-danger-outline btn-sm js-remove-ticker" data-ticker="${escapeHtml(w.ticker)}">Remove</button>
+            <button type="button" class="btn-secondary btn-sm js-run-ticker" data-ticker="${escapeHtml(w.ticker)}"${disabledAttr}>▶ Run</button>
+            <button type="button" class="btn-danger-outline btn-sm js-remove-ticker" data-ticker="${escapeHtml(w.ticker)}"${disabledAttr}>Remove</button>
           </div>
         </div>`
       )
@@ -365,8 +396,8 @@
 
   async function apiMutate(endpoint, payload) {
     const token = getSavedToken();
-    if (!token) {
-      setModalStatus('Please save your GitHub Fine-Grained Token below before editing the watchlist.', 'err');
+    if (!token || !authorizedUser) {
+      setModalStatus('Unauthorized: verify with an authorized owner token above first.', 'err');
       ghTokenInput.focus();
       return null;
     }
@@ -380,6 +411,10 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (res.status === 401 || res.status === 403) {
+        authorizedUser = null;
+        updateTokenStatusUi();
+      }
       throw new Error(data.error || `Request failed (HTTP ${res.status})`);
     }
     return data;
@@ -387,6 +422,10 @@
 
   async function handleAddTicker(e) {
     e.preventDefault();
+    if (!authorizedUser) {
+      setModalStatus('Unauthorized: verify with your owner token above first.', 'err');
+      return;
+    }
     const tickerEl = document.getElementById('newTickerInput');
     const companyEl = document.getElementById('newCompanyInput');
     const submitBtn = document.getElementById('addTickerSubmit');
@@ -411,12 +450,12 @@
     } catch (err) {
       setModalStatus(err.message, 'err');
     } finally {
-      submitBtn.disabled = false;
+      submitBtn.disabled = !authorizedUser;
     }
   }
 
   async function handleRemoveTicker(ticker) {
-    if (!ticker) return;
+    if (!ticker || !authorizedUser) return;
     if (!confirm(`Remove ${ticker} from your daily stock monitors?`)) return;
     setModalStatus(`Removing ${ticker}...`, 'info');
     try {
@@ -430,6 +469,7 @@
   }
 
   async function handleRunTicker(ticker) {
+    if (!authorizedUser) return;
     setModalStatus(`Triggering daily monitor for ${ticker || 'all tickers'}...`, 'info');
     try {
       const data = await apiMutate('/api/watchlist/run', { ticker: ticker || '' });
@@ -440,11 +480,26 @@
     }
   }
 
-  document.getElementById('manageTickersBtn').addEventListener('click', () => {
+  document.getElementById('manageTickersBtn').addEventListener('click', async () => {
     setModalStatus('');
     updateTokenStatusUi();
     renderWatchlistModalRows();
     manageModal.classList.remove('hidden');
+
+    const saved = getSavedToken();
+    if (saved && !authorizedUser) {
+      try {
+        authorizedUser = await verifyTokenWithServer(saved);
+        updateTokenStatusUi();
+        renderWatchlistModalRows();
+      } catch (err) {
+        authorizedUser = null;
+        localStorage.removeItem(TOKEN_KEY);
+        updateTokenStatusUi();
+        renderWatchlistModalRows();
+        setModalStatus(`Saved token was rejected and cleared: ${err.message}`, 'err');
+      }
+    }
   });
 
   document.getElementById('closeModalBtn').addEventListener('click', () => {
@@ -458,23 +513,40 @@
   document.getElementById('addTickerForm').addEventListener('submit', handleAddTicker);
   document.getElementById('runAllStocksBtn').addEventListener('click', () => handleRunTicker(''));
 
-  document.getElementById('saveTokenBtn').addEventListener('click', () => {
+  document.getElementById('saveTokenBtn').addEventListener('click', async () => {
     const val = ghTokenInput.value.trim();
     if (!val) {
       setModalStatus('Paste a valid GitHub Fine-Grained Token first.', 'err');
       return;
     }
-    localStorage.setItem(TOKEN_KEY, val);
-    ghTokenInput.value = '';
-    updateTokenStatusUi();
-    setModalStatus('Token saved locally in your browser. You can now add, remove, or run tickers.', 'ok');
+    const btn = document.getElementById('saveTokenBtn');
+    btn.disabled = true;
+    setModalStatus('Verifying GitHub identity & repository write permission…', 'info');
+    try {
+      const login = await verifyTokenWithServer(val);
+      localStorage.setItem(TOKEN_KEY, val);
+      authorizedUser = login;
+      ghTokenInput.value = '';
+      updateTokenStatusUi();
+      renderWatchlistModalRows();
+      setModalStatus(`Authorized as ${login}. You can now add, remove, or run monitors.`, 'ok');
+    } catch (err) {
+      authorizedUser = null;
+      updateTokenStatusUi();
+      renderWatchlistModalRows();
+      setModalStatus(err.message, 'err');
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   document.getElementById('clearTokenBtn').addEventListener('click', () => {
     localStorage.removeItem(TOKEN_KEY);
+    authorizedUser = null;
     ghTokenInput.value = '';
     updateTokenStatusUi();
-    setModalStatus('Token cleared from this browser.', 'info');
+    renderWatchlistModalRows();
+    setModalStatus('Locked. Token cleared from this browser.', 'info');
   });
 
   updateTokenStatusUi();

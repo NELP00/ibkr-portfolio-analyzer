@@ -15,9 +15,11 @@ import csv
 import datetime as dt
 import email.utils
 import json
+import math
 import os
 import re
 import sys
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -53,6 +55,23 @@ PEER_GROUPS: dict[str, list[tuple[str, str]]] = {
         ("IREN", "IREN Ltd"),
         ("APLD", "Applied Digital"),
     ],
+    "BE": [
+        ("GEV", "GE Vernova"),
+        ("VST", "Vistra"),
+        ("CEG", "Constellation Energy"),
+        ("VRT", "Vertiv"),
+    ],
+    "EROC": [
+        ("GEV", "GE Vernova"),
+        ("VRT", "Vertiv"),
+        ("BE", "Bloom Energy"),
+        ("PWR", "Quanta Services"),
+    ],
+    "RKT": [
+        ("UWMC", "UWM Holdings"),
+        ("PFSI", "PennyMac"),
+        ("Z", "Zillow Group"),
+    ],
 }
 
 CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
@@ -73,7 +92,7 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "CONTRACTS",
         re.compile(
-            r"\b(microsoft|meta|nvidia|oracle|aep|cloudflare|utility|contract|agreement|deal|partnership|backlog|rpo|sovereign|customer|supply\s*agreement)\b",
+            r"\b(contract|agreement|deal|partnership|backlog|rpo|sovereign|supply\s*agreement|offtake|customer\s+win)\b",
             re.IGNORECASE,
         ),
     ),
@@ -87,7 +106,7 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "ANALYST",
         re.compile(
-            r"\b(upgrade|downgrade|price\s*target|rating|analyst|cantor|goldman|morgan|jpmorgan|outperform|overweight|underweight|neutral|buy\s*rating|sell\s*rating)\b",
+            r"\b(upgrade|downgrade|price\s*target|rating|analyst|cantor|goldman|morgan|jpmorgan|jefferies|mizuho|outperform|overweight|underweight|neutral|buy\s*rating|sell\s*rating)\b",
             re.IGNORECASE,
         ),
     ),
@@ -101,9 +120,14 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 NOISE_PATTERN = re.compile(
-    r"([A-Z]{2,5}\d{6}[CP]\d{8}|interactive\s+stock\s+chart|stock\s+price,\s*news,\s*quote\s*&\s*history|2x\s+(long|short)\s+[a-z0-9]+\s+daily\s+etf|options\s+chain)",
+    r"([A-Z]{2,5}\d{6}[CP]\d{8}|interactive\s+stock\s+chart|stock\s+price,\s*news,\s*quote\s*&\s*history|2x\s+(long|short)\s+[a-z0-9]+\s+daily\s+etf|options\s+chain|seasonal\s+returns\s+chart|top\s+[a-z\s]+\s+competitors\s+\d{4}|stock\s+analysis\s*-\s*simply\s+wall\s+st)",
     re.IGNORECASE,
 )
+
+TICKER_EXCLUDE_PATTERNS: dict[str, re.Pattern[str]] = {
+    "RKT": re.compile(r"\b(reckitt|benckiser|lse:\s*rkt|dettol|durex|lysol|enfamil)\b", re.IGNORECASE),
+    "BE": re.compile(r"\b(be\.ne)\b", re.IGNORECASE),
+}
 
 
 def http_get(url: str, timeout: int = 12, user_agent: str = USER_AGENT) -> bytes:
@@ -255,7 +279,7 @@ def summarize_form4_xml(xml_bytes: bytes) -> str | None:
     return summary
 
 
-def summarize_13g_xml(xml_bytes: bytes) -> str | None:
+def summarize_13g_xml(xml_bytes: bytes, form: str = "13G") -> str | None:
     root = ET.fromstring(xml_bytes)
     holder = _xml_find_text(root, "reportingPersonName") or _xml_find_text(root, "filingPersonName")
     if holder:
@@ -276,7 +300,8 @@ def summarize_13g_xml(xml_bytes: bytes) -> str | None:
         details.append(f"{pct:.1f}% stake")
     stake_str = " (" + ", ".join(details) + ")" if details else ""
     date_str = f" as of {event_date}" if event_date else ""
-    return f"{holder or 'Shareholder'} disclosed passive stake{stake_str}{date_str}"
+    stake_kind = "active/control stake" if "13D" in form.upper() else "passive stake"
+    return f"{holder or 'Shareholder'} disclosed {stake_kind}{stake_str}{date_str}"
 
 
 def summarize_form144_xml(xml_bytes: bytes) -> str | None:
@@ -309,7 +334,7 @@ def summarize_html_filing(html_bytes: bytes) -> str | None:
     text = re.sub(r"&quot;", '"', text)
 
     boilerplate = re.compile(
-        r"^(united states|securities and exchange commission|washington,\s*d\.?c\.?|form\s+[0-9a-z\-]+|report of foreign|pursuant to rule|for the month of|commission file|nebius group|burgerweeshuispad|amsterdam|netherlands|indicate by check|table of contents|exhibit\s+\d|signature)",
+        r"^(\(?exact name of registrant|united states|securities and exchange commission|washington,\s*d\.?c\.?|form\s+[0-9a-z\-]+|report of foreign|pursuant to rule|for the month of|commission file|nebius group|rocket companies|bloom energy|burgerweeshuispad|amsterdam|netherlands|indicate by check|table of contents|exhibit\s+\d|signature|as filed with the securities|the securities exchange act|registration statement under|check the appropriate box|address of principal executive)",
         re.IGNORECASE,
     )
     for raw_line in text.splitlines():
@@ -334,7 +359,7 @@ def summarize_sec_filing(form: str, report_url: str) -> str:
             if form_up.startswith("4"):
                 return summarize_form4_xml(raw) or fallback
             if "13G" in form_up or "13D" in form_up:
-                return summarize_13g_xml(raw) or fallback
+                return summarize_13g_xml(raw, form=form_up) or fallback
             if form_up.startswith("144"):
                 return summarize_form144_xml(raw) or fallback
         elif report_url.lower().endswith((".htm", ".html")):
@@ -529,8 +554,8 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
     custom_query = os.getenv("NEWS_QUERY", "").strip()
     if custom_query:
         query = f"{custom_query} when:3d"
-    elif COMPANY_NAME and len(ticker) <= 2:
-        query = f'"{COMPANY_NAME}" OR "{ticker} stock" when:3d'
+    elif COMPANY_NAME and len(ticker) <= 3:
+        query = f'"{COMPANY_NAME}" OR "{ticker} stock" OR "NYSE:{ticker}" OR "NASDAQ:{ticker}" when:3d'
     elif COMPANY_NAME:
         query = f'{ticker} OR "{COMPANY_NAME}" when:3d'
     else:
@@ -552,6 +577,7 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
         except Exception as exc:
             print(f"[warn] Failed to fetch RSS ({fallback}): {exc}", file=sys.stderr)
 
+    exclude_pat = TICKER_EXCLUDE_PATTERNS.get(ticker.upper())
     # Deduplicate by normalized title prefix
     seen: set[str] = set()
     deduped: list[dict[str, Any]] = []
@@ -560,6 +586,8 @@ def fetch_news(ticker: str, now_utc: dt.datetime) -> list[dict[str, Any]]:
         key=lambda x: x["published"] or dt.datetime(1970, 1, 1, tzinfo=dt.timezone.utc),
         reverse=True,
     ):
+        if exclude_pat and exclude_pat.search(item["title"]):
+            continue
         norm = re.sub(r"[^a-z0-9]+", " ", item["title"].lower()).strip()
         norm_key = norm[:60]
         if norm_key in seen:
@@ -643,8 +671,98 @@ def compute_ev_sales(pos: dict[str, str]) -> str | None:
     return None
 
 
+def format_earnings_label(raw_earnings: str | None, ref_date: dt.date) -> tuple[str, bool]:
+    """Annotate Finviz earnings strings (e.g. 'Nov 12 BMO', 'Jan 07 AMC') as past vs upcoming binary event."""
+    if not raw_earnings:
+        return "", False
+    cleaned = raw_earnings.strip()
+    m = re.match(r"([A-Za-z]{3})\s+(\d{1,2})", cleaned)
+    if not m:
+        return f"**{cleaned}**", False
+    mon_map = {
+        "JAN": 1, "FEB": 2, "MAR": 3, "APR": 4, "MAY": 5, "JUN": 6,
+        "JUL": 7, "AUG": 8, "SEP": 9, "OCT": 10, "NOV": 11, "DEC": 12,
+    }
+    mon = mon_map.get(m.group(1).upper())
+    day = int(m.group(2))
+    if not mon:
+        return f"**{cleaned}**", False
+    # Choose the closest calendar occurrence within [-180d, +185d] of ref_date
+    candidates: list[dt.date] = []
+    for yr in (ref_date.year - 1, ref_date.year, ref_date.year + 1):
+        try:
+            candidates.append(dt.date(yr, mon, day))
+        except ValueError:
+            pass
+    if not candidates:
+        return f"**{cleaned}**", False
+    best = min(candidates, key=lambda d: abs((d - ref_date).days))
+    delta = (best - ref_date).days
+    if delta < -1:
+        return f"{cleaned} _(past — awaiting next date)_", False
+    if 0 <= delta <= 14:
+        return f"**{cleaned}** ⚠️ _(upcoming binary event in {delta}d)_", True
+    return f"**{cleaned}** _(in {delta}d)_", False
+
+
+def compute_execution_metrics(
+    price: float | None,
+    pos: dict[str, str],
+    options_flow: dict[str, str],
+) -> dict[str, Any]:
+    """Compute exact 20/50/200-DMA dollar levels, 1M RV vs 30d IV (VRP), 1-sigma weekly move & target upside."""
+    out: dict[str, Any] = {}
+    px = price if (price and price > 0) else _parse_float(pos.get("Price", ""))
+    if not px or px <= 0:
+        return out
+    out["price"] = px
+
+    for k, key_out in (("SMA20", "dma20"), ("SMA50", "dma50"), ("SMA200", "dma200")):
+        pct = _parse_float(pos.get(k, ""))
+        if pct is not None and (1.0 + pct / 100.0) > 0:
+            out[key_out] = px / (1.0 + pct / 100.0)
+
+    # Finviz Volatility is "weekly_range% monthly_range%" -> Parkinson close-to-close est
+    vol_parts = (pos.get("Volatility") or "").split()
+    if len(vol_parts) >= 2:
+        v_m = _parse_float(vol_parts[1])
+        if v_m is not None:
+            out["rv_1m"] = round(v_m * 0.60 * math.sqrt(252), 1)
+    elif len(vol_parts) == 1:
+        v_w = _parse_float(vol_parts[0])
+        if v_w is not None:
+            out["rv_1m"] = round(v_w * 0.60 * math.sqrt(252), 1)
+
+    iv_30d = _parse_float(options_flow.get("iv_30d", ""))
+    if iv_30d is not None:
+        out["iv_30d"] = iv_30d
+    if iv_30d is not None and out.get("rv_1m") is not None:
+        vrp = round(iv_30d - out["rv_1m"], 1)
+        out["vrp"] = vrp
+        out["iv_read"] = (
+            "Options cheap vs RV"
+            if vrp <= -5.0
+            else ("Options rich vs RV" if vrp >= 10.0 else "Fairly priced vs RV")
+        )
+
+    eff_vol = iv_30d if iv_30d is not None else out.get("rv_1m")
+    if eff_vol is not None and eff_vol > 0:
+        wk_pct = eff_vol / math.sqrt(52.0)
+        out["wk_move_pct"] = round(wk_pct, 1)
+        out["wk_move_usd"] = round(px * (wk_pct / 100.0), 2)
+
+    tgt = _parse_float(pos.get("Target Price", ""))
+    if tgt is not None and tgt > 0:
+        out["target_upside_pct"] = round(((tgt / px) - 1.0) * 100.0, 1)
+
+    atr = _parse_float(pos.get("ATR (14)", ""))
+    if atr is not None:
+        out["atr_14"] = atr
+    return out
+
+
 def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
-    """Fetch price, valuation, balance sheet, technicals, short interest, and ownership from Finviz."""
+    """Fetch price, valuation, growth/margins, balance sheet, technicals, short interest, and ownership from Finviz."""
     url = f"https://finviz.com/quote.ashx?t={urllib.parse.quote(ticker)}"
     fields = [
         "Price",
@@ -654,6 +772,15 @@ def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
         "Sales",
         "P/S",
         "P/B",
+        "Forward P/E",
+        "P/FCF",
+        "Sales Q/Q",
+        "EPS next Y",
+        "Gross Margin",
+        "Oper. Margin",
+        "Profit Margin",
+        "Current Ratio",
+        "Quick Ratio",
         "Cash/sh",
         "Debt/Eq",
         "Shs Outstand",
@@ -677,6 +804,8 @@ def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
         "Avg Volume",
         "RSI (14)",
         "Beta",
+        "ATR (14)",
+        "Volatility",
     ]
     out: dict[str, str] = {}
     try:
@@ -698,6 +827,7 @@ def fetch_peer_comps(ticker: str) -> list[dict[str, Any]]:
     peers = PEER_GROUPS.get(ticker.upper(), [])
     rows: list[dict[str, Any]] = []
     for peer_ticker, peer_name in peers:
+        time.sleep(0.45)
         pos = fetch_finviz_positioning(peer_ticker)
         if pos:
             rows.append({"ticker": peer_ticker, "name": peer_name, "pos": pos})
@@ -721,12 +851,104 @@ def _latest_nonempty_csv_values(csv_path: Path) -> dict[str, str]:
     return latest
 
 
-def load_nbis_cross_monitor_context(repo_root: Path | None = None) -> dict[str, Any]:
-    """Load latest Nebius GPU pricing spreads and AI credit regime from local repo CSVs."""
+def load_cross_monitor_context(ticker: str, repo_root: Path | None = None) -> dict[str, Any]:
+    """Load relevant macro/sector CSV context (GPU, AI Credit, FedWatch Rates, Positioning) for any ticker."""
     root = repo_root or Path(__file__).resolve().parent.parent
-    gpu = _latest_nonempty_csv_values(root / "data" / "gpu-rent-history.csv")
-    credit = _latest_nonempty_csv_values(root / "data" / "ai-credit-history.csv")
-    return {"gpu": gpu, "credit": credit}
+    tk = ticker.upper()
+    ctx: dict[str, Any] = {
+        "fedwatch": _latest_nonempty_csv_values(root / "data" / "fedwatch-history.csv"),
+        "positioning": _latest_nonempty_csv_values(root / "data" / "positioning-history.csv"),
+    }
+    if tk == "NBIS":
+        ctx["gpu"] = _latest_nonempty_csv_values(root / "data" / "gpu-rent-history.csv")
+        ctx["credit"] = _latest_nonempty_csv_values(root / "data" / "ai-credit-history.csv")
+    elif tk in ("BE", "EROC"):
+        ctx["credit"] = _latest_nonempty_csv_values(root / "data" / "ai-credit-history.csv")
+    return ctx
+
+
+def load_nbis_cross_monitor_context(repo_root: Path | None = None) -> dict[str, Any]:
+    """Backward-compatible wrapper for NBIS cross-monitor CSV loading."""
+    return load_cross_monitor_context("NBIS", repo_root=repo_root)
+
+
+def synthesize_stock_scorecard(
+    ticker: str,
+    positioning: dict[str, str],
+    options_flow: dict[str, str],
+    filings: list[dict[str, Any]],
+    cross_context: dict[str, Any] | None,
+    now_date: dt.date,
+) -> tuple[str, list[str]]:
+    """Synthesize a top-line institutional setup bias and concise red/bull flags."""
+    flags: list[str] = []
+    sma50 = _parse_float(positioning.get("SMA50", ""))
+    sma200 = _parse_float(positioning.get("SMA200", ""))
+    si = _parse_float(positioning.get("Short Float", ""))
+    iv30 = _parse_float(options_flow.get("iv_30d", ""))
+
+    # 1. Trend regime
+    if sma50 is not None and sma200 is not None:
+        if sma50 > 0 and sma200 > 0:
+            trend = "UPTREND (>50D & >200D)"
+        elif sma50 < 0 and sma200 < 0:
+            trend = "DOWNTREND (<50D & <200D)"
+        elif sma50 > 0 and sma200 < 0:
+            trend = "COUNTER-TREND BOUNCE (>50D, <200D)"
+        else:
+            trend = "PULLBACK IN UPTREND (<50D, >200D)"
+    else:
+        trend = "UNCLASSIFIED TREND"
+
+    # 2. Short-squeeze / crowding flag
+    if si is not None and si >= 30.0:
+        flags.append(f"**EXTREME SHORT CROWDING ({si:.1f}% SI)** — high squeeze/gap risk")
+    elif si is not None and si >= 18.0:
+        flags.append(f"**HEAVY SHORT INTEREST ({si:.1f}% SI)** — elevated battleground tape")
+
+    # 3. C-suite cluster insider selling (last 14d Form 4 'sold'/'disposed')
+    cutoff_14d = (now_date - dt.timedelta(days=14)).isoformat()
+    recent_sales = [
+        f for f in filings
+        if f.get("form", "").upper().startswith("4")
+        and f.get("date", "") >= cutoff_14d
+        and ("sold " in f.get("description", "").lower() or "disposed " in f.get("description", "").lower())
+    ]
+    if len(recent_sales) >= 3:
+        flags.append(f"**CLUSTER INSIDER SELLING ({len(recent_sales)} Form 4 sales/disposals in 14d)**")
+
+    # 4. Dilution / shelf / equity-plan filing alert (last 30d)
+    cutoff_30d = (now_date - dt.timedelta(days=30)).isoformat()
+    dilution_forms = [
+        f["form"] for f in filings
+        if f.get("date", "") >= cutoff_30d
+        and f.get("form", "").upper() in ("S-3", "S-3ASR", "F-3", "F-3ASR", "424B4", "424B5", "S-8")
+    ]
+    if dilution_forms:
+        flags.append(f"**DILUTION / EQUITY FILING (`{', '.join(sorted(set(dilution_forms)))}` in 30d)**")
+
+    # 5. Macro cross-wind flag
+    ctx = cross_context or {}
+    fw = ctx.get("fedwatch") or {}
+    pos_m = ctx.get("positioning") or {}
+    us10y = _parse_float(fw.get("us10y", ""))
+    real10 = _parse_float(fw.get("real_10y", ""))
+    tk = ticker.upper()
+    if tk == "RKT" and us10y is not None and us10y >= 4.75:
+        flags.append(f"**REFI FREEZE HEADWIND (`10Y UST {us10y:.2f}%`)**")
+    elif real10 is not None and real10 >= 2.50 and tk in ("NBIS", "BE", "EROC"):
+        flags.append(f"**REAL-RATE HEADWIND (`10Y Real {real10:.2f}%`)**")
+
+    if pos_m.get("regime") in ("MECHANICAL FLUSH", "FRAGILE / TRIGGER CLIFF", "CROWDED / AIR-POCKET"):
+        flags.append(f"**MACRO FLOWS: `{pos_m['regime']}`**")
+
+    if iv30 is not None and iv30 >= 100.0:
+        flags.append(f"**EXTREME VOL (`30d IV {iv30:.0f}%`) — size half-weight**")
+
+    if not flags:
+        flags.append("No acute filing, short-crowding, or macro-veto flags triggered")
+
+    return trend, flags
 
 
 def fetch_options_flow(ticker: str) -> dict[str, str]:
@@ -880,13 +1102,21 @@ def build_markdown(
         showing_fallback = True
 
     headline_sent = compute_headline_sentiment(recent)
+    spot_px = quote["price"] if (quote and quote.get("price")) else _parse_float(positioning.get("Price", ""))
+    exec_m = compute_execution_metrics(spot_px, positioning, options_flow)
+    setup_trend, setup_flags = synthesize_stock_scorecard(
+        TICKER, positioning, options_flow, filings, cross_context, now_hkt.date()
+    )
 
     lines: list[str] = [
         f"## {TICKER} Daily Briefing — {now_hkt.strftime('%Y-%m-%d %H:%M HKT')}",
         "",
+        f"**Setup Trend: `{setup_trend}`**",
+        f"> **Desk Alerts:** {' · '.join(setup_flags)}",
+        "",
     ]
 
-    # 1. Price, Valuation, Positioning, Options Flow & Sentiment
+    # 1. Price, Valuation, Growth, Positioning, Options Flow & Sentiment
     lines.append("### Price, Valuation, Positioning & Sentiment")
     table_rows: list[tuple[str, str]] = []
 
@@ -921,12 +1151,37 @@ def build_markdown(
     ev_sales = compute_ev_sales(positioning)
     if ev_sales:
         val_parts.append(f"EV/Sales **{ev_sales}**")
+    if positioning.get("Forward P/E"):
+        val_parts.append(f"Fwd P/E **{positioning['Forward P/E']}x**")
+    if positioning.get("P/FCF"):
+        val_parts.append(f"P/FCF {positioning['P/FCF']}x")
     if positioning.get("P/S"):
         val_parts.append(f"P/S {positioning['P/S']}x")
     if positioning.get("P/B"):
         val_parts.append(f"P/B {positioning['P/B']}x")
     if val_parts:
         table_rows.append(("Valuation & EV", " · ".join(val_parts)))
+
+    # Growth, Margins & Cash-Burn Health
+    gm_parts: list[str] = []
+    if positioning.get("Sales Q/Q"):
+        gm_parts.append(f"Sales Q/Q **{positioning['Sales Q/Q']}**")
+    if positioning.get("EPS next Y"):
+        gm_parts.append(f"EPS Next Y **{positioning['EPS next Y']}**")
+    margin_bits = [
+        f"{lbl} **{positioning[k]}**"
+        for lbl, k in (("GM", "Gross Margin"), ("OM", "Oper. Margin"), ("PM", "Profit Margin"))
+        if positioning.get(k)
+    ]
+    if margin_bits:
+        gm_parts.append(" / ".join(margin_bits))
+    if positioning.get("Current Ratio"):
+        cr = f"Curr Ratio **{positioning['Current Ratio']}**"
+        if positioning.get("Quick Ratio"):
+            cr += f" (Quick {positioning['Quick Ratio']})"
+        gm_parts.append(cr)
+    if gm_parts:
+        table_rows.append(("Growth & Margins", " · ".join(gm_parts)))
 
     # Balance Sheet, Liquidity & Share Count
     bs_parts: list[str] = []
@@ -971,8 +1226,32 @@ def build_markdown(
     if tech_parts:
         table_rows.append(("Technicals & Perf", " · ".join(tech_parts)))
 
+    # Execution & Risk Sizing (Exact DMA Triggers, 1-Sigma Weekly Move, IV vs RV)
+    exec_parts: list[str] = []
+    dma_lvls = [
+        f"{lbl} **${exec_m[k]:.2f}**"
+        for lbl, k in (("20D", "dma20"), ("50D", "dma50"), ("200D", "dma200"))
+        if exec_m.get(k) is not None
+    ]
+    if dma_lvls:
+        exec_parts.append("Triggers: " + " / ".join(dma_lvls))
+    if exec_m.get("wk_move_usd") is not None and exec_m.get("wk_move_pct") is not None:
+        exec_parts.append(f"1σ 1W Move **±${exec_m['wk_move_usd']:.2f}** (±{exec_m['wk_move_pct']:.1f}%)")
+    if exec_m.get("atr_14") is not None:
+        exec_parts.append(f"ATR(14) ${exec_m['atr_14']:.2f}")
+    if exec_m.get("rv_1m") is not None:
+        vrp_str = (
+            f" · VRP **{exec_m['vrp']:+.1f}%** ({exec_m['iv_read']})"
+            if exec_m.get("vrp") is not None
+            else ""
+        )
+        exec_parts.append(f"Est. 1M RV **{exec_m['rv_1m']:.1f}%**{vrp_str}")
+    if exec_parts:
+        table_rows.append(("Execution & Risk Sizing", " · ".join(exec_parts)))
+
     if positioning.get("Earnings"):
-        table_rows.append(("Earnings Calendar", f"**{positioning['Earnings']}**"))
+        ea_label, _ = format_earnings_label(positioning["Earnings"], now_hkt.date())
+        table_rows.append(("Earnings Calendar", ea_label))
 
     if positioning.get("Short Float") or positioning.get("Short Interest"):
         si_parts = []
@@ -1027,16 +1306,21 @@ def build_markdown(
             tape_parts.append(f"Beta {positioning['Beta']}")
         table_rows.append(("Tape / Momentum", " · ".join(tape_parts)))
 
+    upside_s = (
+        f" (**{exec_m['target_upside_pct']:+.1f}%**)"
+        if exec_m.get("target_upside_pct") is not None
+        else ""
+    )
     analyst = sentiment.get("analyst")
     if analyst:
         buys = analyst["strong_buy"] + analyst["buy"]
         sells = analyst["sell"] + analyst["strong_sell"]
         a_str = f"**{buys} Buy** / {analyst['hold']} Hold / {sells} Sell ({analyst['period']})"
         if positioning.get("Target Price"):
-            a_str += f" · Mean Target **${positioning['Target Price']}**"
+            a_str += f" · Mean Target **${positioning['Target Price']}**{upside_s}"
         table_rows.append(("Analyst Consensus", a_str))
     elif positioning.get("Target Price"):
-        table_rows.append(("Analyst Target", f"Mean Target **${positioning['Target Price']}**"))
+        table_rows.append(("Analyst Target", f"Mean Target **${positioning['Target Price']}**{upside_s}"))
 
     insider = sentiment.get("insider")
     if insider:
@@ -1060,33 +1344,38 @@ def build_markdown(
         lines.append(f"| **{k}** | {v} |")
     lines.append("")
 
-    # 1B. Institutional Peer Relative Value & Cross-Monitor Unit Economics (NBIS)
-    if peer_comps or (cross_context and (cross_context.get("gpu") or cross_context.get("credit"))):
-        lines.append("### Institutional Relative Value & Unit Economics")
+    # 1B. Institutional Peer Relative Value & Cross-Monitor Macro Read-Across
+    ctx = cross_context or {}
+    has_macro = any(bool(ctx.get(k)) for k in ("gpu", "credit", "fedwatch", "positioning"))
+    if peer_comps or has_macro:
+        lines.append("### Institutional Relative Value & Macro Read-Across")
         if peer_comps:
-            lines.append("| Ticker | Price | 1W / 1M / YTD | Mkt Cap | EV | TTM Sales | EV/Sales | Debt/Eq | Short Float | Earnings |")
-            lines.append("| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |")
+            lines.append("| Ticker | Price | 1W / 1M / YTD | Mkt Cap | EV/Sales | Fwd P/E | Sales Q/Q | GM | Debt/Eq | Short Flt |")
+            lines.append("| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
 
             def _peer_row(sym: str, pos: dict[str, str], bold: bool = False) -> str:
                 px = f"${pos['Price']}" if pos.get("Price") else "—"
                 perf = " / ".join(pos.get(k, "—") for k in ("Perf Week", "Perf Month", "Perf YTD"))
                 mc = f"${pos['Market Cap']}" if pos.get("Market Cap") else "—"
-                ev = f"${pos['Enterprise Value']}" if pos.get("Enterprise Value") else "—"
-                sl = f"${pos['Sales']}" if pos.get("Sales") else "—"
-                evs = compute_ev_sales(pos) or "—"
+                evs = compute_ev_sales(pos) or (f"{pos['P/S']}x" if pos.get("P/S") else "—")
+                fpe = f"{pos['Forward P/E']}x" if pos.get("Forward P/E") else "—"
+                sqq = pos.get("Sales Q/Q", "—")
+                gm = pos.get("Gross Margin", "—")
                 de = pos.get("Debt/Eq", "—")
                 sf = pos.get("Short Float", "—")
-                ea = pos.get("Earnings", "—")
                 tag = f"**{sym}**" if bold else sym
-                return f"| {tag} | {px} | {perf} | {mc} | {ev} | {sl} | {evs} | {de} | {sf} | {ea} |"
+                return f"| {tag} | {px} | {perf} | {mc} | {evs} | {fpe} | {sqq} | {gm} | {de} | {sf} |"
 
             lines.append(_peer_row(TICKER, positioning, bold=True))
             for peer in peer_comps:
                 lines.append(_peer_row(peer["ticker"], peer["pos"], bold=False))
             lines.append("")
 
-        gpu = (cross_context or {}).get("gpu") or {}
-        credit = (cross_context or {}).get("credit") or {}
+        gpu = ctx.get("gpu") or {}
+        credit = ctx.get("credit") or {}
+        fedwatch = ctx.get("fedwatch") or {}
+        pos_m = ctx.get("positioning") or {}
+
         if gpu:
             gpu_bits: list[str] = []
             for label, n_col, s_col, c_col in (
@@ -1115,7 +1404,7 @@ def build_markdown(
             crwv_bond = _parse_float(credit.get("crwv_bond_5y_bp", ""))
             orcl_cds = _parse_float(credit.get("orcl_5y_bp", ""))
             hyp_bond = _parse_float(credit.get("hyperscaler_bond_5y_bp", ""))
-            if crwv_cds is not None:
+            if crwv_cds is not None and TICKER.upper() == "NBIS":
                 regime = "NORMALIZING (<1,000 bp)" if crwv_cds < 1000 else ("ACUTE STRESS (>1,300 bp)" if crwv_cds > 1300 else "ELEVATED (1,000–1,300 bp)")
                 bit = f"CRWV 5Y CDS **{crwv_cds:,.1f} bp** [{regime}]"
                 if crwv_bond is not None:
@@ -1126,7 +1415,33 @@ def build_markdown(
             if hyp_bond is not None:
                 cr_bits.append(f"Hyperscaler 5Y Bond Avg **{hyp_bond:,.1f} bp**")
             if cr_bits:
-                lines.append(f"- **Neocloud Financing / Credit Overhang ({credit.get('date', 'latest')}):** " + " · ".join(cr_bits))
+                lbl_c = "Neocloud Financing / Credit Overhang" if TICKER.upper() == "NBIS" else "AI Data-Center Offtaker Credit"
+                lines.append(f"- **{lbl_c} ({credit.get('date', 'latest')}):** " + " · ".join(cr_bits))
+
+        if fedwatch:
+            us10y = _parse_float(fedwatch.get("us10y", ""))
+            real10 = _parse_float(fedwatch.get("real_10y", ""))
+            be10 = _parse_float(fedwatch.get("be_10y", ""))
+            if us10y is not None:
+                fw_txt = f"10Y UST **{us10y:.2f}%**"
+                if real10 is not None:
+                    fw_txt += f" (Real **{real10:.2f}%**"
+                    if be10 is not None:
+                        fw_txt += f" / BE {be10:.2f}%"
+                    fw_txt += ")"
+                if TICKER.upper() == "RKT":
+                    fw_txt += f" · Est. 30Y Mortgage **~{us10y + 1.75:.2f}%–{us10y + 2.15:.2f}%** ({'refi freeze — needs 10Y < 4.25%' if us10y >= 4.50 else 'refi window active'})"
+                elif fedwatch.get("regime"):
+                    fw_txt += f" · Regime `{fedwatch['regime']}`"
+                lines.append(f"- **Rates & Discount-Rate Backdrop ({fedwatch.get('date', 'latest')}):** {fw_txt}")
+
+        if pos_m and pos_m.get("regime"):
+            vix_s = f" · VIX **{pos_m['vix']}**" if pos_m.get("vix") else ""
+            skew_s = f" · SKEW **{pos_m['skew']}**" if pos_m.get("skew") else ""
+            cta_s = f" · CTA **{pos_m['cta_score']}/100**" if pos_m.get("cta_score") else ""
+            lines.append(
+                f"- **Systematic Positioning Gate ({pos_m.get('date', 'latest')}):** Regime **`{pos_m['regime']}`**{vix_s}{skew_s}{cta_s}"
+            )
         lines.append("")
 
     # 2. SEC EDGAR Filings
@@ -1201,7 +1516,7 @@ def main() -> int:
     filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
     peer_comps = fetch_peer_comps(TICKER)
-    cross_context = load_nbis_cross_monitor_context() if TICKER.upper() == "NBIS" else None
+    cross_context = load_cross_monitor_context(TICKER)
     md = build_markdown(
         quote,
         positioning,

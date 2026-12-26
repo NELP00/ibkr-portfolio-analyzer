@@ -1,6 +1,6 @@
 # Playbook 02 — Gemini in Chrome Skills (`/`) & Side Panel Prompts
 
-A copy-paste library of reusable **Gemini in Chrome Skills** (Tip #6) and **Side Panel / multi-tab workflows** (Tip #35) tailored to this desk's watchlist (`NBIS`, `EROC`, `BE`, `RKT`) and live dashboard (`https://ibkr-market-desk.cloud.run`).
+A copy-paste library of reusable **Gemini in Chrome Skills** (Tip #6) and **Side Panel / multi-tab workflows** (Tip #35) tailored to this desk's watchlist (`NBIS`, `EROC`, `BE`, `RKT`) and live dashboard (`https://daily-market-monitors.cloud.run`).
 
 > **Privacy guardrail:** Never invoke Chrome Side Panel prompts on raw IBKR CSV exports, account statements, or open brokerage positions. Keep IBKR CSV analysis 100% client-side inside the dashboard's local analyzer.
 
@@ -17,7 +17,7 @@ A copy-paste library of reusable **Gemini in Chrome Skills** (Tip #6) and **Side
 | :--- | :--- | :--- |
 | `/dilution-check` | SEC EDGAR (`S-1`, `F-3`, `424B5`, `10-Q`, `20-F`) | Catch ATM programs, convertibles, warrants, lockups, share drift |
 | `/compare-tabs` | Multi-tab (`NBIS` vs `CRWV` vs `ORCL` tabs) | Side-by-side earnings, GPU pricing, or analyst note comparison |
-| `/desk-triage` | `https://ibkr-market-desk.cloud.run` | Morning top-3 cross-monitor synthesis (Stocks + Rates + GPU + Credit) |
+| `/desk-triage` | `https://daily-market-monitors.cloud.run` | Morning top-3 cross-monitor synthesis (Stocks + Rates + GPU + Credit) |
 | `/options-flow-read` | OptionCharts, Finviz quote/options pages | Translate 30d IV, IV Rank, P/C OI, short float & DTC into sizing |
 | `/earnings-red-flags` | Earnings press releases & call transcripts | Flag guidance walk-backs, CapEx spikes, RPO caveats, margin squeeze |
 | `/credit-stress-check` | Bond/CDS news, TRACE/Gloom, credit notes | Extract maturity walls, covenants & neocloud equity multiple read-through |
@@ -70,12 +70,12 @@ Output:
 
 ## 3. `/desk-triage`
 
-- **Target websites:** `https://ibkr-market-desk.cloud.run` (run after the 06:00–06:30 HKT daily monitor batch lands).
+- **Target websites:** `https://daily-market-monitors.cloud.run` (run after the 06:00–06:30 HKT daily monitor batch lands).
 - **Expected output:** Top 3 ranked cross-monitor trade/risk signals + a 1-line **Regime Banner** covering Rates, GPU Pricing, and Credit Stress.
 
 **Copy-Paste Prompt:**
 ```text
-Read the current `ibkr-market-desk.cloud.run` dashboard briefing and synthesize cross-monitor signals across:
+Read the current `daily-market-monitors.cloud.run` dashboard briefing and synthesize cross-monitor signals across:
 - **Stocks Watchlist** (`NBIS`, `EROC`, `BE`, `RKT`): price move, short float/DTC, 30d IV & IV Rank, P/C OI, RSI/Rel Vol, insider MSPR, Form 4/13G/144/8-K/10-Q/20-F filings, and flagged catalysts.
 - **GPU Rental Pricing**: Gloom List Index vs. Daily Settle (`B300`, `B200`, `H200`, `H100`), List→Settle discount, and Nebius vs. CoreWeave/Vast.ai spot spreads.
 - **FedWatch & US Rates**: Kalshi FOMC hike/cut/hold base case, cumulative implied move, 2Y/10Y yields, and 2s10s spread.
@@ -92,7 +92,7 @@ Keep the entire response under 250 words.
 
 ## 4. `/options-flow-read`
 
-- **Target websites:** OptionCharts (`optioncharts.io/options/<TICKER>`), Finviz (`finviz.com/quote.ashx?t=<TICKER>`), or the options/positioning table inside a ticker report on `ibkr-market-desk.cloud.run`.
+- **Target websites:** OptionCharts (`optioncharts.io/options/<TICKER>`), Finviz (`finviz.com/quote.ashx?t=<TICKER>`), or the options/positioning table inside a ticker report on `daily-market-monitors.cloud.run`.
 - **Expected output:** Structured positioning breakdown (Vol Regime, Skew/Flow, Squeeze Profile) + a concrete **Structure & Sizing Suggestion**.
 
 **Copy-Paste Prompt:**
@@ -132,7 +132,7 @@ If a category shows no red flags, state "Clean" in one line.
 
 ## 6. `/credit-stress-check`
 
-- **Target websites:** AI debt/bond/CDS articles (WSJ, Bloomberg, Yahoo Finance, Seeking Alpha, Trefis), Gloom credit pages (`gloom.sh/credit/...`), FINRA TRACE bond snapshots, or the AI Credit Stress tab on `ibkr-market-desk.cloud.run`.
+- **Target websites:** AI debt/bond/CDS articles (WSJ, Bloomberg, Yahoo Finance, Seeking Alpha, Trefis), Gloom credit pages (`gloom.sh/credit/...`), FINRA TRACE bond snapshots, or the AI Credit Stress tab on `daily-market-monitors.cloud.run`.
 - **Expected output:** Credit Mechanics Summary (Maturity Wall, Covenants, Spread/Basis Signal) + **Neocloud & Power Equity Read-Through** for `NBIS`, `CRWV`, `ORCL`, `BE`, and `EROC`.
 
 **Copy-Paste Prompt:**

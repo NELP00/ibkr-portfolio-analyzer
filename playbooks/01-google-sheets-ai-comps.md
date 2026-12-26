@@ -31,11 +31,11 @@ Create a new Google Sheet (e.g., `IBKR Watchlist & AI Infra Comps`) and import e
 If you prefer the two history tabs to stay synced with the daily GitHub Actions commits instead of re-uploading CSVs, paste these into cell `A1` of `GPU_Rent_History` and `AI_Credit_History` respectively:
 
 ```excel
-=IMPORTDATA("https://raw.githubusercontent.com/NELP00/ibkr-portfolio-analyzer/main/data/gpu-rent-history.csv")
+=IMPORTDATA("https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/gpu-rent-history.csv")
 ```
 
 ```excel
-=IMPORTDATA("https://raw.githubusercontent.com/NELP00/ibkr-portfolio-analyzer/main/data/ai-credit-history.csv")
+=IMPORTDATA("https://raw.githubusercontent.com/NELP00/daily-market-monitors/main/data/ai-credit-history.csv")
 ```
 
 ---

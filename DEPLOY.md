@@ -11,7 +11,11 @@ This guide covers testing and deploying the Node.js dashboard in [`web/`](./web)
 
 ## 1. Prerequisites
 
-- **Google Cloud CLI (`gcloud`)** with the `alpha` component installed and authenticated to your personal Google account (`gcloud projects list --limit=1 --quiet`).
+- **Starter Tier Deployment Requirement (Important for Agents & Humans):** `synthetic-ocean-r3zd3` is a free Google Cloud **Starter Tier** project. `--no-build --run-upload` deployments are **only permitted via an Antigravity session with the Google Cloud plugin connected** (using the injected plugin access token + `--billing-project=synthetic-ocean-r3zd3`).
+  - Running `gcloud alpha run deploy` with standard end-user credentials in **Google Cloud Shell** or a local terminal will fail with:
+    `PERMISSION_DENIED: Deployments using end-user credentials are not allowed for this account.`
+  - To deploy from Cloud Shell, a local machine, or GitHub Actions directly, the project must first be upgraded from Starter Tier to a standard billed GCP project.
+- **Google Cloud CLI (`gcloud`)** with the `alpha` component (preinstalled in Antigravity).
 - **Node.js 22+** (optional, for local syntax checks and previewing before deploy).
 
 ---

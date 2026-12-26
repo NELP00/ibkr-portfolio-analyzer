@@ -19,6 +19,7 @@ __pycache__/
 !data/gpu-market-index.csv
 !data/ai-credit-history.csv
 !data/positioning-history.csv
+!data/fedwatch-history.csv
 
 # Track web dashboard files
 !web/package.json

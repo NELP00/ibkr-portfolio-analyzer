@@ -26,7 +26,11 @@ jobs:
         env:
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
         run: |
-          python3 scripts/monitor_fedwatch.py --output fedwatch-digest.md
+          python3 scripts/monitor_fedwatch.py \
+            --output fedwatch-digest.md \
+            --history data/fedwatch-history.csv \
+            --chart data/fedwatch-trend.svg \
+            --chart-url "https://raw.githubusercontent.com/${{ github.repository }}/main/data/fedwatch-trend.svg"
           cat fedwatch-digest.md >> "$GITHUB_STEP_SUMMARY"
 
       - name: Post briefing to rolling GitHub Issue & publish report
@@ -44,7 +48,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for **FedWatch FOMC rate probabilities**, **US Treasury yield curve**, and **Federal Reserve macro headlines**. Subscribe to this issue to receive daily updates at 6:25 AM HKT.")
+              --body "Automated daily briefing thread for **FedWatch FOMC rate probabilities**, **US Treasury Nominal/Real (TIPS) yield curve**, **NY Fed liquidity plumbing**, and **rates-transmission tape**. Subscribe to this issue to receive daily updates at 6:25 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 
@@ -57,9 +61,9 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/reports/
+          git add data/fedwatch-history.csv data/fedwatch-trend.svg data/reports/
           if ! git diff --cached --quiet; then
-            git commit -m "Update latest FedWatch report [skip ci]"
+            git commit -m "Update latest FedWatch report & trend chart [skip ci]"
             git pull --rebase origin main
             git push
           fi

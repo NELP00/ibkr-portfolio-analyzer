@@ -94,6 +94,7 @@ let monitorsCache = { fetchedAt: 0, payload: null };
 let svgCache = { fetchedAt: 0, body: null };
 let aiCreditSvgCache = { fetchedAt: 0, body: null };
 let positioningSvgCache = { fetchedAt: 0, body: null };
+let fedwatchSvgCache = { fetchedAt: 0, body: null };
 let secTickersCache = { fetchedAt: 0, map: new Map() };
 
 function githubHeaders(token = '') {
@@ -289,6 +290,8 @@ function extractSummaryMetrics(monitor, markdown) {
     if (h200) summary.h200 = `$${h200[1]}/hr`;
     if (h100) summary.h100 = `$${h100[1]}/hr`;
   } else if (monitor.id === 'fedwatch') {
+    const regimeMatch = markdown.match(/\*\*Rates Regime:\s*`([^`]+)`\*\*/);
+    if (regimeMatch) summary.regime = regimeMatch[1].trim();
     const nextRow = markdown.match(
       /\|\s*\*\*([A-Z][a-z]{2}\s+\d{4})\*\*\s*\|[^|]+\|[^|]+\|[^|]+\|[^|]+\|[^|]+\|\s*\*\*([^*]+)\*\*/
     );
@@ -301,6 +304,8 @@ function extractSummaryMetrics(monitor, markdown) {
       summary.us10y = y10[1];
       summary.us10yWow = y10[2].trim();
     }
+    const real10 = markdown.match(/Real\s+\*\*([\d.]+%)\*\*/);
+    if (real10) summary.real10y = real10[1].trim();
   } else if (monitor.id === 'ai-credit') {
     const regimeMatch = markdown.match(/\*\*Stress Regime:\s*`([^`]+)`\*\*/);
     if (regimeMatch) summary.regime = regimeMatch[1].trim();
@@ -341,6 +346,7 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
     svgCache = { fetchedAt: 0, body: null };
     aiCreditSvgCache = { fetchedAt: 0, body: null };
     positioningSvgCache = { fetchedAt: 0, body: null };
+    fedwatchSvgCache = { fetchedAt: 0, body: null };
   }
   if (!canBypassCache && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
     return monitorsCache.payload;
@@ -501,6 +507,20 @@ async function loadPositioningSvg(forceRefresh = false, token = '') {
     `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/positioning-trend.svg`
   );
   positioningSvgCache = { fetchedAt: now, body };
+  return body;
+}
+
+async function loadFedwatchSvg(forceRefresh = false, token = '') {
+  const now = Date.now();
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - fedwatchSvgCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && fedwatchSvgCache.body && now - fedwatchSvgCache.fetchedAt < CACHE_TTL_MS) {
+    return fedwatchSvgCache.body;
+  }
+  const body = await fetchText(
+    `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/fedwatch-trend.svg`
+  );
+  fedwatchSvgCache = { fetchedAt: now, body };
   return body;
 }
 
@@ -729,6 +749,23 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('Positioning trend chart temporarily unavailable');
+      }
+      return;
+    }
+
+    if (pathname === '/api/fedwatch-trend.svg') {
+      const force = reqUrl.searchParams.get('refresh') === '1';
+      try {
+        const svg = await loadFedwatchSvg(force, reqToken);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(svg);
+      } catch (err) {
+        res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('FedWatch rates trend chart temporarily unavailable');
       }
       return;
     }

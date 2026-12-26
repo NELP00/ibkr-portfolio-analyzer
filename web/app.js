@@ -45,6 +45,9 @@
         if (url.includes('positioning-trend.svg')) {
           return `<img src="/api/positioning-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
         }
+        if (url.includes('fedwatch-trend.svg')) {
+          return `<img src="/api/fedwatch-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
+        }
         return '';
       }
     );
@@ -191,7 +194,12 @@
         if (s.b200) parts.push(`B200 ${s.b200}`);
         footHtml = parts.length ? `Nebius · ${escapeHtml(parts.join(' · '))}` : footHtml;
       } else if (m.id === 'fedwatch') {
-        primaryHtml = `<span>${escapeHtml(s.us10y || '—')}</span><span class="pill-neu">10Y UST</span>`;
+        const regime = s.regime || '';
+        const isShock = regime.includes('SHOCK') || regime.includes('UNANCHORING') || regime.includes('HAWKISH');
+        const isGood = regime.includes('GOLDILOCKS') || regime.includes('EASING');
+        const pillClass = isShock ? 'pill-neg' : isGood ? 'pill-pos' : 'pill-neu';
+        const pillLabel = s.real10y ? `Real ${s.real10y}` : '10Y UST';
+        primaryHtml = `<span>${escapeHtml(s.us10y || '—')}</span><span class="${pillClass}">${escapeHtml(pillLabel)}</span>`;
         footHtml = s.nextMeeting && s.baseCase
           ? escapeHtml(`${s.nextMeeting}: ${s.baseCase}`)
           : footHtml;
@@ -273,6 +281,8 @@
       chartBanner = `<h3>5-Year CDS Trend</h3><img src="/api/ai-credit-trend.svg?t=${Date.now()}" alt="AI Credit Stress 5Y CDS Trend" />`;
     } else if (m.id === 'positioning' && !m.markdown.includes('positioning-trend.svg')) {
       chartBanner = `<h3>VIX Term Structure</h3><img src="/api/positioning-trend.svg?t=${Date.now()}" alt="VIX vs VIX3M Term Structure" />`;
+    } else if (m.id === 'fedwatch' && !m.markdown.includes('fedwatch-trend.svg')) {
+      chartBanner = `<h3>US Rates & Real Yield Trend</h3><img src="/api/fedwatch-trend.svg?t=${Date.now()}" alt="US Treasury Nominal, Real Yield and Breakeven Trend" />`;
     }
 
     el.innerHTML = `

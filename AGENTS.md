@@ -38,10 +38,22 @@ python3 -m py_compile scripts/*.py
 python3 -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-## 5. Parallel `/swarm` File Ownership Boundaries
+## 5. Repo Skills Catalog (`.agents/skills/`)
+
+Agents working on this repository (`NELP00/daily-market-monitors`) should load the matching skill before making changes:
+- **`market-monitor-dev`:** Creating/modifying `scripts/monitor_*.py`, workflows, CSVs, and SVGs.
+- **`free-market-data-sources`:** Verified $0 cloud-IP endpoints (CBOE, Treasury Nominal+Real, NY Fed, CFTC, FINRA TRACE, CISA KEV, SEC EDGAR, Kalshi, Finviz batch) and blocked-source list.
+- **`dashboard-wire-and-deploy`:** 7-point `web/server.js` + `web/app.js` integration and Cloud Run Starter Tier deploy (`synthetic-ocean-r3zd3`, `asia-east1`).
+- **`institutional-report-auditor`:** Read-only 5-gate buy-side PM quality review for monitor outputs.
+- **`monitor-web-contract-qa`:** Read-only verification of Markdown-to-dashboard regexes, SVG/CSV allowlists, cron staggering, and privacy/dependency invariants.
+- **`playbooks-and-gemini-briefs`:** Syncing `playbooks/`, `README.md`, `/brief/<hub>`, and Google Sheets URLs.
+- **`swarm-repo-workflow`:** Parallel `/swarm` roster, cross-worker handoff contracts, and rebase/release gates.
+
+## 6. Parallel `/swarm` File Ownership Boundaries
 
 When coordinating parallel agents with `/swarm`, keep edits disjoint across these boundaries:
-- **`monitors` worker:** `scripts/monitor_*.py`, `scripts/publish_report.py`, `.github/workflows/*.yml`, `data/watchlist.json`
+- **`monitors` worker:** `scripts/monitor_*.py`, `scripts/publish_report.py`, `tests/test_monitor_*.py`, `.github/workflows/*.yml`, `.gitignore`, `data/*`
 - **`web` worker:** `web/index.html`, `web/app.js`, `web/styles.css`, `web/server.js`
+- **`docs` worker:** `playbooks/**`, `README.md`
 - **`csharp` worker:** `src/IbkrPortfolioAnalyzer/**`, `tests/IbkrPortfolioAnalyzer.Tests/**`
-- **`qa` verifier (read-only):** Runs all verification commands in §4 and audits diffs for privacy/dependency regressions.
+- **`auditor` / `qa` verifiers (read-only):** Run `institutional-report-auditor` and `monitor-web-contract-qa` gates before merging.

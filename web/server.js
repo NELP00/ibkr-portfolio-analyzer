@@ -588,6 +588,7 @@ function serveStatic(res, filePath, cacheControl = '') {
     const headers = {
       ...SECURITY_HEADERS,
       'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+      'Content-Length': content.length,
     };
     if (cacheControl) {
       headers['Cache-Control'] = cacheControl;
@@ -937,6 +938,20 @@ const server = http.createServer(async (req, res) => {
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#0b1120" />
   <title>${esc(hub.title)} — Daily Market Monitors</title>
+  <meta name="description" content="Automated institutional daily briefing: ${esc(hub.title)}." />
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Daily Market Monitors" />
+  <meta property="og:title" content="${esc(hub.title)} — Daily Market Monitors" />
+  <meta property="og:description" content="Automated institutional daily market intelligence briefing served live from Daily Market Monitors." />
+  <meta property="og:url" content="https://daily-market-monitors.cloud.run/brief/${esc(hubKey)}" />
+  <meta property="og:image" content="https://daily-market-monitors.cloud.run/og-image.png" />
+  <meta property="og:image:secure_url" content="https://daily-market-monitors.cloud.run/og-image.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="${esc(hub.title)} — Daily Market Monitors" />
+  <meta name="twitter:image" content="https://daily-market-monitors.cloud.run/og-image.png" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="icon" href="/favicon.ico" sizes="any" />
   <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
@@ -985,6 +1000,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/apple-touch-icon.png') {
       return serveStatic(res, 'apple-touch-icon.png', 'public, max-age=86400');
+    }
+    if (pathname === '/og-image.png') {
+      return serveStatic(res, 'og-image.png', 'public, max-age=86400');
     }
 
     res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });

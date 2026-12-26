@@ -14,8 +14,9 @@ TestResults/
 __pycache__/
 *.py[cod]
 
-# Track public GPU rental history CSV
+# Track public GPU rental & AI credit history CSVs
 !data/gpu-rent-history.csv
+!data/ai-credit-history.csv
 
 # Track web dashboard files
 !web/package.json

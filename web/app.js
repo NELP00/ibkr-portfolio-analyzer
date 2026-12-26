@@ -32,12 +32,15 @@
 
   function formatInline(raw) {
     let s = escapeHtml(raw);
-    // Only allow our own proxied GPU trend SVG (block arbitrary external images)
+    // Only allow our own proxied trend SVGs (block arbitrary external images)
     s = s.replace(
       /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,
       (_, alt, url) => {
         if (url.includes('gpu-rent-trend.svg')) {
           return `<img src="/api/gpu-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
+        }
+        if (url.includes('ai-credit-trend.svg')) {
+          return `<img src="/api/ai-credit-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
         }
         return '';
       }
@@ -189,6 +192,14 @@
         footHtml = s.nextMeeting && s.baseCase
           ? escapeHtml(`${s.nextMeeting}: ${s.baseCase}`)
           : footHtml;
+      } else if (m.id === 'ai-credit') {
+        const regime = s.regime || 'CDS';
+        const pillClass = regime === 'ACUTE STRESS' ? 'pill-neg' : regime === 'NORMALIZING' ? 'pill-pos' : 'pill-neu';
+        primaryHtml = `<span>${escapeHtml(s.orclCds || '—')}</span><span class="${pillClass}">${escapeHtml(regime)}</span>`;
+        const parts = [];
+        if (s.orclCds) parts.push(`ORCL ${s.orclCds}`);
+        if (s.crwvCds) parts.push(`CRWV ${s.crwvCds}`);
+        footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
       }
 
       card.innerHTML = `
@@ -229,9 +240,12 @@
       return;
     }
 
-    const chartBanner = m.id === 'gpu-rent' && !m.markdown.includes('gpu-rent-trend.svg')
-      ? `<h3>Price Trend</h3><img src="/api/gpu-trend.svg?t=${Date.now()}" alt="Cloud GPU Rental Price Trend" />`
-      : '';
+    let chartBanner = '';
+    if (m.id === 'gpu-rent' && !m.markdown.includes('gpu-rent-trend.svg')) {
+      chartBanner = `<h3>Price Trend</h3><img src="/api/gpu-trend.svg?t=${Date.now()}" alt="Cloud GPU Rental Price Trend" />`;
+    } else if (m.id === 'ai-credit' && !m.markdown.includes('ai-credit-trend.svg')) {
+      chartBanner = `<h3>5-Year CDS Trend</h3><img src="/api/ai-credit-trend.svg?t=${Date.now()}" alt="AI Credit Stress 5Y CDS Trend" />`;
+    }
 
     el.innerHTML = `
       <div class="detail-meta-bar">

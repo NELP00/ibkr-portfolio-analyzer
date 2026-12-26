@@ -1,0 +1,64 @@
+name: AI Credit Stress Daily Monitor
+
+on:
+  schedule:
+    # Runs daily at 22:30 UTC (06:30 AM Hong Kong Time)
+    - cron: '30 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  monitor-ai-credit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate AI Credit Stress briefing & trend chart
+        run: |
+          CHART_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/data/ai-credit-trend.svg"
+          python3 scripts/monitor_ai_credit.py \
+            --output ai-credit-digest.md \
+            --history data/ai-credit-history.csv \
+            --chart data/ai-credit-trend.svg \
+            --chart-url "$CHART_URL"
+          cat ai-credit-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Commit updated history CSV and SVG trend chart
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/ai-credit-history.csv data/ai-credit-trend.svg
+          if ! git diff --cached --quiet; then
+            git commit -m "Update AI credit stress CDS history & trend chart [skip ci]"
+            git push
+          fi
+
+      - name: Post briefing to rolling GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="AI Credit Stress Daily Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for **AI Credit Stress** (Oracle \`ORCL\`, CoreWeave \`CRWV\`, and AI hyperscaler/semiconductor 5-Year CDS spreads + trend chart + credit headlines). Runs daily at 06:30 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file ai-credit-digest.md

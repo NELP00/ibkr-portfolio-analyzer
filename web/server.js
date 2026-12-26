@@ -46,6 +46,15 @@ const MACRO_MONITORS = [
     issueTitle: 'FedWatch & US Rates Daily Monitor',
     fallbackIssueNumber: 6,
   },
+  {
+    id: 'ai-credit',
+    label: 'AI Credit',
+    subtitle: 'ORCL & CRWV 5Y CDS',
+    category: 'macro',
+    scheduleHkt: '06:30 HKT',
+    issueTitle: 'AI Credit Stress Daily Monitor',
+    fallbackIssueNumber: null,
+  },
 ];
 
 const DEFAULT_WATCHLIST = [
@@ -66,6 +75,7 @@ const MIME_TYPES = {
 
 let monitorsCache = { fetchedAt: 0, payload: null };
 let svgCache = { fetchedAt: 0, body: null };
+let aiCreditSvgCache = { fetchedAt: 0, body: null };
 let secTickersCache = { fetchedAt: 0, map: new Map() };
 
 function githubHeaders(token = '') {
@@ -275,6 +285,23 @@ function extractSummaryMetrics(monitor, markdown) {
       summary.us10y = y10[1];
       summary.us10yWow = y10[2].trim();
     }
+  } else if (monitor.id === 'ai-credit') {
+    const regimeMatch = markdown.match(/\*\*Stress Regime:\s*`([^`]+)`\*\*/);
+    if (regimeMatch) summary.regime = regimeMatch[1].trim();
+    const orclMatch = markdown.match(
+      /\|\s*\*\*Oracle\s*\(`ORCL`\)\*\*\s*\|\s*\*\*([\d.,]+\s*bp)\*\*\|?[^|]*\|[^|]*\|\s*\*\*([+-]?[\d.,]+\s*bp|—)\*\*/
+    );
+    if (orclMatch) {
+      summary.orclCds = orclMatch[1].trim();
+      summary.orclWow = orclMatch[2].trim();
+    }
+    const crwvMatch = markdown.match(
+      /\|\s*\*\*CoreWeave\s*\(`CRWV`\)\*\*\s*\|\s*\*\*([\d.,]+\s*bp)\*\*\|?[^|]*\|[^|]*\|\s*\*\*([+-]?[\d.,]+\s*bp|—)\*\*/
+    );
+    if (crwvMatch) {
+      summary.crwvCds = crwvMatch[1].trim();
+      summary.crwvWow = crwvMatch[2].trim();
+    }
   }
   return summary;
 }
@@ -428,6 +455,20 @@ async function loadGpuSvg(forceRefresh = false, token = '') {
   return body;
 }
 
+async function loadAiCreditSvg(forceRefresh = false, token = '') {
+  const now = Date.now();
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - aiCreditSvgCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && aiCreditSvgCache.body && now - aiCreditSvgCache.fetchedAt < CACHE_TTL_MS) {
+    return aiCreditSvgCache.body;
+  }
+  const body = await fetchText(
+    `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/ai-credit-trend.svg`
+  );
+  aiCreditSvgCache = { fetchedAt: now, body };
+  return body;
+}
+
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
@@ -576,6 +617,23 @@ const server = http.createServer(async (req, res) => {
       } catch (err) {
         res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('GPU trend chart temporarily unavailable');
+      }
+      return;
+    }
+
+    if (pathname === '/api/ai-credit-trend.svg') {
+      const force = reqUrl.searchParams.get('refresh') === '1';
+      try {
+        const svg = await loadAiCreditSvg(force, reqToken);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(svg);
+      } catch (err) {
+        res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('AI credit trend chart temporarily unavailable');
       }
       return;
     }

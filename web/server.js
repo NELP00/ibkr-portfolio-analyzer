@@ -310,6 +310,10 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
   const now = Date.now();
   const canBypassCache =
     forceRefresh && (Boolean(token) || now - monitorsCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (canBypassCache) {
+    svgCache = { fetchedAt: 0, body: null };
+    aiCreditSvgCache = { fetchedAt: 0, body: null };
+  }
   if (!canBypassCache && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
     return monitorsCache.payload;
   }

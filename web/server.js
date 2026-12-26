@@ -63,6 +63,15 @@ const MACRO_MONITORS = [
     issueTitle: 'AI Credit Stress Daily Monitor',
     fallbackIssueNumber: 8,
   },
+  {
+    id: 'positioning',
+    label: 'Positioning',
+    subtitle: 'CTAs, Vol-Ctrl & COT',
+    category: 'macro',
+    scheduleHkt: '06:35 HKT',
+    issueTitle: 'Systematic Flows & Positioning Daily Monitor',
+    fallbackIssueNumber: 9,
+  },
 ];
 
 const DEFAULT_WATCHLIST = [
@@ -84,6 +93,7 @@ const MIME_TYPES = {
 let monitorsCache = { fetchedAt: 0, payload: null };
 let svgCache = { fetchedAt: 0, body: null };
 let aiCreditSvgCache = { fetchedAt: 0, body: null };
+let positioningSvgCache = { fetchedAt: 0, body: null };
 let secTickersCache = { fetchedAt: 0, map: new Map() };
 
 function githubHeaders(token = '') {
@@ -308,6 +318,15 @@ function extractSummaryMetrics(monitor, markdown) {
       summary.crwvCds = crwvMatch[1].trim();
       summary.crwvWow = crwvMatch[2].trim();
     }
+  } else if (monitor.id === 'positioning') {
+    const regimeMatch = markdown.match(/\*\*Positioning Regime:\s*`([^`]+)`\*\*/);
+    if (regimeMatch) summary.regime = regimeMatch[1].trim();
+    const vixMatch = markdown.match(/VIX\s+\*\*([\d.]+)\*\*/);
+    if (vixMatch) summary.vix = vixMatch[1].trim();
+    const ratioMatch = markdown.match(/Ratio\s+\*\*([\d.]+)\*\*/);
+    if (ratioMatch) summary.vixRatio = ratioMatch[1].trim();
+    const ctaMatch = markdown.match(/Composite Score\s+\*\*([+-]?\d+)\s*\/\s*100\*\*/);
+    if (ctaMatch) summary.ctaScore = ctaMatch[1].trim();
   }
   return summary;
 }
@@ -319,6 +338,7 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
   if (canBypassCache) {
     svgCache = { fetchedAt: 0, body: null };
     aiCreditSvgCache = { fetchedAt: 0, body: null };
+    positioningSvgCache = { fetchedAt: 0, body: null };
   }
   if (!canBypassCache && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
     return monitorsCache.payload;
@@ -465,6 +485,20 @@ async function loadAiCreditSvg(forceRefresh = false, token = '') {
     `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/ai-credit-trend.svg`
   );
   aiCreditSvgCache = { fetchedAt: now, body };
+  return body;
+}
+
+async function loadPositioningSvg(forceRefresh = false, token = '') {
+  const now = Date.now();
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - positioningSvgCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && positioningSvgCache.body && now - positioningSvgCache.fetchedAt < CACHE_TTL_MS) {
+    return positioningSvgCache.body;
+  }
+  const body = await fetchText(
+    `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/positioning-trend.svg`
+  );
+  positioningSvgCache = { fetchedAt: now, body };
   return body;
 }
 
@@ -680,6 +714,23 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (pathname === '/api/positioning-trend.svg') {
+      const force = reqUrl.searchParams.get('refresh') === '1';
+      try {
+        const svg = await loadPositioningSvg(force, reqToken);
+        res.writeHead(200, {
+          ...SECURITY_HEADERS,
+          'Content-Type': 'image/svg+xml; charset=utf-8',
+          'Cache-Control': 'public, max-age=300',
+        });
+        res.end(svg);
+      } catch (err) {
+        res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Positioning trend chart temporarily unavailable');
+      }
+      return;
+    }
+
     if (pathname.startsWith('/brief/') && req.method === 'GET') {
       const rawSlug = pathname.slice('/brief/'.length).replace(/\/+$/, '');
       const wantsMd = rawSlug.endsWith('.md') || reqUrl.searchParams.get('format') === 'md';
@@ -687,17 +738,22 @@ const server = http.createServer(async (req, res) => {
       const hubDefs = {
         'ai-infra': {
           title: 'AI Infra & Neocloud Hub Briefing',
-          ids: ['nbis', 'gpu-rent', 'ai-credit'],
+          ids: ['nbis', 'gpu-rent', 'ai-credit', 'positioning'],
           includeCsvs: ['gpu', 'ai-credit'],
         },
         'power-grid': {
           title: 'Power, Grid & Industrial Infra Hub Briefing',
-          ids: ['be', 'eroc', 'fedwatch', 'ai-credit'],
+          ids: ['be', 'eroc', 'fedwatch', 'ai-credit', 'positioning'],
           includeCsvs: [],
         },
         'rates-housing': {
           title: 'US Rates & Mortgage/Housing Beta Hub Briefing',
-          ids: ['rkt', 'fedwatch'],
+          ids: ['rkt', 'fedwatch', 'positioning'],
+          includeCsvs: [],
+        },
+        positioning: {
+          title: 'Systematic Flows & Institutional Positioning Briefing',
+          ids: ['positioning', 'fedwatch', 'ai-credit'],
           includeCsvs: [],
         },
         all: {
@@ -709,7 +765,7 @@ const server = http.createServer(async (req, res) => {
       const hub = hubDefs[hubKey];
       if (!hub) {
         res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
-        res.end('Unknown brief hub. Valid hubs: ai-infra, power-grid, rates-housing, all');
+        res.end('Unknown brief hub. Valid hubs: ai-infra, power-grid, rates-housing, positioning, all');
         return;
       }
 

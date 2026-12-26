@@ -6,7 +6,7 @@ Automated daily market intelligence monitors powered by **GitHub Actions** and s
 
 ## 1. Automated Daily Market Monitors (GitHub Actions)
 
-This repository runs **4 automated daily market monitors** via **GitHub Actions** (Python 3.12 stdlib only, zero external pip dependencies). Each monitor posts a rolling briefing to a dedicated GitHub Issue and publishes its latest Markdown report to [`data/reports/`](./data/reports) for the hosted web dashboard.
+This repository runs **5 automated daily market monitors** via **GitHub Actions** (Python 3.12 stdlib only, zero external pip dependencies). Each monitor posts a rolling briefing to a dedicated GitHub Issue and publishes its latest Markdown report to [`data/reports/`](./data/reports) for the hosted web dashboard.
 
 ### Daily Schedule (Hong Kong Time / UTC)
 
@@ -16,6 +16,7 @@ This repository runs **4 automated daily market monitors** via **GitHub Actions*
 | **GPU Rental Pricing** | **06:20 HKT** (`20 22 * * *` UTC) | [`.github/workflows/gpu-rent-daily-monitor.yml`](./.github/workflows/gpu-rent-daily-monitor.yml) · [`scripts/monitor_gpu_rent.py`](./scripts/monitor_gpu_rent.py) | Issue `#7` · [`data/gpu-rent-history.csv`](./data/gpu-rent-history.csv), [`data/gpu-market-index.csv`](./data/gpu-market-index.csv), [`data/gpu-rent-trend.svg`](./data/gpu-rent-trend.svg) |
 | **FedWatch & US Rates** | **06:25 HKT** (`25 22 * * *` UTC) | [`.github/workflows/fedwatch-daily-monitor.yml`](./.github/workflows/fedwatch-daily-monitor.yml) · [`scripts/monitor_fedwatch.py`](./scripts/monitor_fedwatch.py) | Issue `#6` · `data/reports/fedwatch.md` |
 | **AI Credit Stress (5Y CDS)** | **06:30 HKT** (`30 22 * * *` UTC) | [`.github/workflows/ai-credit-daily-monitor.yml`](./.github/workflows/ai-credit-daily-monitor.yml) · [`scripts/monitor_ai_credit.py`](./scripts/monitor_ai_credit.py) | Issue `#8` · [`data/ai-credit-history.csv`](./data/ai-credit-history.csv), [`data/ai-credit-trend.svg`](./data/ai-credit-trend.svg) |
+| **Systematic Flows & Positioning** | **06:35 HKT** (`35 22 * * *` UTC) | [`.github/workflows/positioning-daily-monitor.yml`](./.github/workflows/positioning-daily-monitor.yml) · [`scripts/monitor_positioning.py`](./scripts/monitor_positioning.py) | Issue `#9` · [`data/positioning-history.csv`](./data/positioning-history.csv), [`data/positioning-trend.svg`](./data/positioning-trend.svg) |
 
 ### What Each Monitor Tracks
 

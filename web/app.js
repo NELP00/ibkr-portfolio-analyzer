@@ -42,6 +42,9 @@
         if (url.includes('ai-credit-trend.svg')) {
           return `<img src="/api/ai-credit-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
         }
+        if (url.includes('positioning-trend.svg')) {
+          return `<img src="/api/positioning-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
+        }
         return '';
       }
     );
@@ -200,6 +203,19 @@
         if (s.orclCds) parts.push(`ORCL ${s.orclCds}`);
         if (s.crwvCds) parts.push(`CRWV ${s.crwvCds}`);
         footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
+      } else if (m.id === 'positioning') {
+        const regime = s.regime || 'FLOWS';
+        const pillClass =
+          regime === 'MECHANICAL FLUSH' || regime === 'CROWDED / AIR-POCKET'
+            ? 'pill-neg'
+            : regime === 'ASYMMETRIC LONG'
+              ? 'pill-pos'
+              : 'pill-neu';
+        primaryHtml = `<span>${escapeHtml(s.vix ? `VIX ${s.vix}` : '—')}</span><span class="${pillClass}">${escapeHtml(regime)}</span>`;
+        const parts = [];
+        if (s.vixRatio) parts.push(`VIX/3M ${s.vixRatio}`);
+        if (s.ctaScore) parts.push(`CTA ${s.ctaScore}`);
+        footHtml = parts.length ? escapeHtml(parts.join(' · ')) : footHtml;
       }
 
       card.innerHTML = `
@@ -245,6 +261,8 @@
       chartBanner = `<h3>Price Trend</h3><img src="/api/gpu-trend.svg?t=${Date.now()}" alt="Cloud GPU Rental Price Trend" />`;
     } else if (m.id === 'ai-credit' && !m.markdown.includes('ai-credit-trend.svg')) {
       chartBanner = `<h3>5-Year CDS Trend</h3><img src="/api/ai-credit-trend.svg?t=${Date.now()}" alt="AI Credit Stress 5Y CDS Trend" />`;
+    } else if (m.id === 'positioning' && !m.markdown.includes('positioning-trend.svg')) {
+      chartBanner = `<h3>VIX Term Structure</h3><img src="/api/positioning-trend.svg?t=${Date.now()}" alt="VIX vs VIX3M Term Structure" />`;
     }
 
     el.innerHTML = `

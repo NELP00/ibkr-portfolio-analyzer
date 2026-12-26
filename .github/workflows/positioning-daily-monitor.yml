@@ -1,0 +1,70 @@
+name: Systematic Flows & Positioning Daily Monitor
+
+on:
+  schedule:
+    # Runs daily at 22:35 UTC (06:35 AM Hong Kong Time)
+    - cron: '35 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  monitor-positioning:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Generate Systematic Flows & Positioning briefing & trend chart
+        run: |
+          CHART_URL="https://raw.githubusercontent.com/${{ github.repository }}/main/data/positioning-trend.svg"
+          python3 scripts/monitor_positioning.py \
+            --output positioning-digest.md \
+            --history data/positioning-history.csv \
+            --chart data/positioning-trend.svg \
+            --chart-url "$CHART_URL"
+          cat positioning-digest.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Post briefing to rolling GitHub Issue & publish report
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ISSUE_TITLE="Systematic Flows & Positioning Daily Monitor"
+          ISSUE_NUM=$(gh issue list \
+            --state open \
+            --search "\"$ISSUE_TITLE\" in:title" \
+            --json number,title \
+            --jq ".[] | select(.title == \"$ISSUE_TITLE\") | .number" \
+            | head -n 1)
+
+          if [ -z "$ISSUE_NUM" ]; then
+            ISSUE_URL=$(gh issue create \
+              --title "$ISSUE_TITLE" \
+              --body "Automated daily briefing thread for **Systematic Flows & Institutional Positioning** (CTAs 20/50/200-DMA flip triggers, Vol-Control exposure, CBOE VIX/VIX3M term structure, and CFTC Leveraged Funds COT). Runs daily at 06:35 AM HKT.")
+            ISSUE_NUM="${ISSUE_URL##*/}"
+          fi
+
+          gh issue comment "$ISSUE_NUM" --body-file positioning-digest.md
+          python3 scripts/publish_report.py \
+            --id positioning \
+            --input positioning-digest.md \
+            --issue-number "$ISSUE_NUM" \
+            --repo "${{ github.repository }}"
+
+      - name: Commit updated history CSV, SVG trend chart & latest report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/positioning-history.csv data/positioning-trend.svg data/reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update systematic flows & positioning history, chart & report [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

@@ -11,6 +11,7 @@ Optional env vars:
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime as dt
 import email.utils
 import json
@@ -21,6 +22,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+from pathlib import Path
 from typing import Any
 
 USER_AGENT = (
@@ -38,11 +40,26 @@ SEC_CIK = os.getenv("SEC_CIK", "0001513845").zfill(10)
 LOOKBACK_HOURS = int(os.getenv("NEWS_LOOKBACK_HOURS", "36"))
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "").strip()
 
+MATERIAL_CORP_FORMS = {
+    "6-K", "6-K/A", "20-F", "20-F/A", "10-Q", "10-Q/A", "10-K", "10-K/A",
+    "8-K", "8-K/A", "F-3", "F-3ASR", "S-3", "S-3ASR", "424B4", "424B5",
+    "SC 13D", "SC 13D/A", "SCHEDULE 13D", "SCHEDULE 13D/A",
+    "SC 13G", "SC 13G/A", "SCHEDULE 13G", "SCHEDULE 13G/A",
+}
+
+PEER_GROUPS: dict[str, list[tuple[str, str]]] = {
+    "NBIS": [
+        ("CRWV", "CoreWeave"),
+        ("IREN", "IREN Ltd"),
+        ("APLD", "Applied Digital"),
+    ],
+}
+
 CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "EARNINGS",
         re.compile(
-            r"\b(earnings|eps|revenue|guidance|quarter|q[1-4]|fy\d{2,4}|results|beat|miss)\b",
+            r"\b(earnings|eps|revenue|guidance|quarter|q[1-4]|fy\d{2,4}|results|beat|miss|arr|run-rate)\b",
             re.IGNORECASE,
         ),
     ),
@@ -61,6 +78,13 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
         ),
     ),
     (
+        "SOTP / ASSETS",
+        re.compile(
+            r"\b(clickhouse|avride|toloka|tripleten|non-core|subsidiary|spin-?off|monetiz|stake\s+sale|autonomous\s+vehicle|robotaxi)\b",
+            re.IGNORECASE,
+        ),
+    ),
+    (
         "ANALYST",
         re.compile(
             r"\b(upgrade|downgrade|price\s*target|rating|analyst|cantor|goldman|morgan|jpmorgan|outperform|overweight|underweight|neutral|buy\s*rating|sell\s*rating)\b",
@@ -70,7 +94,7 @@ CATALYST_RULES: list[tuple[str, re.Pattern[str]]] = [
     (
         "FINANCING",
         re.compile(
-            r"\b(financing|debt|bond|convertible|prepayment|offering|dilution|credit\s*facility|asset-backed|loan|capital\s*raise|ipo)\b",
+            r"\b(financing|debt|bond|convertible|prepayment|offering|dilution|credit\s*facility|asset-backed|loan|capital\s*raise|ipo|shelf|atm)\b",
             re.IGNORECASE,
         ),
     ),
@@ -322,7 +346,7 @@ def summarize_sec_filing(form: str, report_url: str) -> str:
     return fallback
 
 
-def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list[dict[str, Any]]:
+def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5, material_extra: int = 3) -> list[dict[str, Any]]:
     """Fetch official SEC filings via Finnhub free API (avoids SEC cloud-IP 403 blocks)."""
     if not api_key:
         return []
@@ -335,29 +359,46 @@ def fetch_sec_filings_finnhub(ticker: str, api_key: str, limit: int = 5) -> list
         if not isinstance(data, list):
             return []
         filings: list[dict[str, Any]] = []
-        for entry in data[:limit]:
+        seen_urls: set[str] = set()
+        material_added = 0
+
+        def _append_entry(entry: dict[str, Any]) -> bool:
             form = (entry.get("form") or "").strip()
             filed = (entry.get("filedDate") or "").strip()[:10]
             report_url = (entry.get("reportUrl") or "").strip()
             filing_url = (entry.get("filingUrl") or "").strip()
             best_url = pick_readable_sec_url(report_url, filing_url)
-            if form and best_url:
-                summary = summarize_sec_filing(form, report_url)
-                filings.append(
-                    {
-                        "form": form,
-                        "date": filed,
-                        "description": summary,
-                        "url": best_url,
-                    }
-                )
+            if not (form and best_url) or best_url in seen_urls:
+                return False
+            seen_urls.add(best_url)
+            summary = summarize_sec_filing(form, report_url)
+            filings.append(
+                {
+                    "form": form,
+                    "date": filed,
+                    "description": summary,
+                    "url": best_url,
+                }
+            )
+            return True
+
+        for entry in data[:limit]:
+            _append_entry(entry)
+
+        for entry in data[limit:40]:
+            if material_added >= material_extra:
+                break
+            form_up = (entry.get("form") or "").strip().upper()
+            if form_up in MATERIAL_CORP_FORMS and _append_entry(entry):
+                material_added += 1
+
         return filings
     except Exception as exc:
         print(f"[warn] Finnhub SEC filings unavailable: {exc}", file=sys.stderr)
         return []
 
 
-def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
+def fetch_sec_filings_edgar(cik: str, limit: int = 5, material_extra: int = 3) -> list[dict[str, Any]]:
     """Fallback: fetch recent SEC EDGAR filings directly from data.sec.gov."""
     url = f"https://data.sec.gov/submissions/CIK{cik}.json"
     try:
@@ -371,7 +412,10 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
 
         cik_int = str(int(cik))
         filings: list[dict[str, Any]] = []
-        for idx in range(min(len(forms), limit)):
+        seen_urls: set[str] = set()
+        material_added = 0
+
+        def _append_idx(idx: int) -> bool:
             acc = accessions[idx]
             acc_nodash = acc.replace("-", "")
             doc = primary_docs[idx] if idx < len(primary_docs) else ""
@@ -379,6 +423,9 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
             index_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{acc}-index.htm"
             report_url = f"https://www.sec.gov/Archives/edgar/data/{cik_int}/{acc_nodash}/{raw_doc}" if raw_doc else ""
             best_url = pick_readable_sec_url(report_url, index_url)
+            if not best_url or best_url in seen_urls:
+                return False
+            seen_urls.add(best_url)
             desc = (descriptions[idx] if idx < len(descriptions) else "").strip()
             summary = summarize_sec_filing(forms[idx], report_url) if report_url else describe_sec_form(forms[idx], desc)
             filings.append(
@@ -389,6 +436,17 @@ def fetch_sec_filings_edgar(cik: str, limit: int = 5) -> list[dict[str, Any]]:
                     "url": best_url,
                 }
             )
+            return True
+
+        for idx in range(min(len(forms), limit)):
+            _append_idx(idx)
+
+        for idx in range(limit, min(len(forms), 40)):
+            if material_added >= material_extra:
+                break
+            if forms[idx].strip().upper() in MATERIAL_CORP_FORMS and _append_idx(idx):
+                material_added += 1
+
         return filings
     except Exception as exc:
         print(f"[warn] SEC EDGAR filings unavailable: {exc}", file=sys.stderr)
@@ -548,12 +606,67 @@ def fetch_quote_finnhub(ticker: str, api_key: str) -> dict[str, Any] | None:
         return None
 
 
+def _parse_human_number(val: str | None) -> float | None:
+    """Parse Finviz compact numbers like '36.41B', '259.60M', '690.71K', or '$25.35'."""
+    if not val:
+        return None
+    s = val.strip().replace(",", "").replace("$", "").replace("%", "")
+    if not s or s == "-":
+        return None
+    mult = 1.0
+    if s[-1] in ("T", "B", "M", "K"):
+        mult = {"T": 1e12, "B": 1e9, "M": 1e6, "K": 1e3}[s[-1]]
+        s = s[:-1]
+    try:
+        return float(s) * mult
+    except ValueError:
+        return None
+
+
+def _fmt_usd_short(amount: float | None) -> str:
+    if amount is None:
+        return "n/a"
+    sign = "-" if amount < 0 else ""
+    a = abs(amount)
+    if a >= 1e9:
+        return f"{sign}${a / 1e9:.2f}B"
+    if a >= 1e6:
+        return f"{sign}${a / 1e6:.0f}M"
+    return f"{sign}${a:,.0f}"
+
+
+def compute_ev_sales(pos: dict[str, str]) -> str | None:
+    ev = _parse_human_number(pos.get("Enterprise Value"))
+    sales = _parse_human_number(pos.get("Sales"))
+    if ev and sales and sales > 0:
+        return f"{ev / sales:.1f}x"
+    return None
+
+
 def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
-    """Fetch price, short interest, ownership, RSI, and relative volume from Finviz."""
+    """Fetch price, valuation, balance sheet, technicals, short interest, and ownership from Finviz."""
     url = f"https://finviz.com/quote.ashx?t={urllib.parse.quote(ticker)}"
     fields = [
         "Price",
         "Change",
+        "Market Cap",
+        "Enterprise Value",
+        "Sales",
+        "P/S",
+        "P/B",
+        "Cash/sh",
+        "Debt/Eq",
+        "Shs Outstand",
+        "Shs Float",
+        "52W High",
+        "52W Low",
+        "SMA20",
+        "SMA50",
+        "SMA200",
+        "Perf Week",
+        "Perf Month",
+        "Perf YTD",
+        "Earnings",
         "Short Float",
         "Short Ratio",
         "Short Interest",
@@ -576,8 +689,44 @@ def fetch_finviz_positioning(ticker: str) -> dict[str, str]:
                 if idx + 1 < len(clean) and clean[idx + 1] and clean[idx + 1] != "-":
                     out[label] = clean[idx + 1]
     except Exception as exc:
-        print(f"[warn] Finviz positioning unavailable: {exc}", file=sys.stderr)
+        print(f"[warn] Finviz positioning unavailable ({ticker}): {exc}", file=sys.stderr)
     return out
+
+
+def fetch_peer_comps(ticker: str) -> list[dict[str, Any]]:
+    """Fetch institutional relative-value peer comps for tickers configured in PEER_GROUPS."""
+    peers = PEER_GROUPS.get(ticker.upper(), [])
+    rows: list[dict[str, Any]] = []
+    for peer_ticker, peer_name in peers:
+        pos = fetch_finviz_positioning(peer_ticker)
+        if pos:
+            rows.append({"ticker": peer_ticker, "name": peer_name, "pos": pos})
+    return rows
+
+
+def _latest_nonempty_csv_values(csv_path: Path) -> dict[str, str]:
+    """Return latest non-empty value per column from a date-ordered CSV history file."""
+    if not csv_path.exists():
+        return {}
+    latest: dict[str, str] = {}
+    try:
+        with csv_path.open("r", encoding="utf-8", newline="") as f:
+            reader = csv.DictReader(f)
+            for row in reader:
+                for k, v in row.items():
+                    if k and v is not None and v.strip():
+                        latest[k.strip()] = v.strip()
+    except Exception as exc:
+        print(f"[warn] Could not read {csv_path}: {exc}", file=sys.stderr)
+    return latest
+
+
+def load_nbis_cross_monitor_context(repo_root: Path | None = None) -> dict[str, Any]:
+    """Load latest Nebius GPU pricing spreads and AI credit regime from local repo CSVs."""
+    root = repo_root or Path(__file__).resolve().parent.parent
+    gpu = _latest_nonempty_csv_values(root / "data" / "gpu-rent-history.csv")
+    credit = _latest_nonempty_csv_values(root / "data" / "ai-credit-history.csv")
+    return {"gpu": gpu, "credit": credit}
 
 
 def fetch_options_flow(ticker: str) -> dict[str, str]:
@@ -717,6 +866,8 @@ def build_markdown(
     filings: list[dict[str, Any]],
     news_items: list[dict[str, Any]],
     now_utc: dt.datetime,
+    peer_comps: list[dict[str, Any]] | None = None,
+    cross_context: dict[str, Any] | None = None,
 ) -> str:
     hkt = dt.timezone(dt.timedelta(hours=8))
     now_hkt = now_utc.astimezone(hkt)
@@ -735,8 +886,8 @@ def build_markdown(
         "",
     ]
 
-    # 1. Price, Positioning, Options Flow & Sentiment
-    lines.append("### Price, Positioning, Options Flow & Sentiment")
+    # 1. Price, Valuation, Positioning, Options Flow & Sentiment
+    lines.append("### Price, Valuation, Positioning & Sentiment")
     table_rows: list[tuple[str, str]] = []
 
     if quote:
@@ -758,6 +909,70 @@ def build_markdown(
         if positioning.get("Change"):
             px_str += f" (**{positioning['Change']}**)"
         table_rows.append(("Last Price", px_str))
+
+    # Institutional Valuation & EV
+    val_parts: list[str] = []
+    if positioning.get("Market Cap"):
+        val_parts.append(f"Mkt Cap **${positioning['Market Cap']}**")
+    if positioning.get("Enterprise Value"):
+        val_parts.append(f"EV **${positioning['Enterprise Value']}**")
+    if positioning.get("Sales"):
+        val_parts.append(f"TTM Sales ${positioning['Sales']}")
+    ev_sales = compute_ev_sales(positioning)
+    if ev_sales:
+        val_parts.append(f"EV/Sales **{ev_sales}**")
+    if positioning.get("P/S"):
+        val_parts.append(f"P/S {positioning['P/S']}x")
+    if positioning.get("P/B"):
+        val_parts.append(f"P/B {positioning['P/B']}x")
+    if val_parts:
+        table_rows.append(("Valuation & EV", " · ".join(val_parts)))
+
+    # Balance Sheet, Liquidity & Share Count
+    bs_parts: list[str] = []
+    cash_sh = _parse_human_number(positioning.get("Cash/sh"))
+    shs_out = _parse_human_number(positioning.get("Shs Outstand"))
+    mkt_cap = _parse_human_number(positioning.get("Market Cap"))
+    ev_val = _parse_human_number(positioning.get("Enterprise Value"))
+    if cash_sh is not None and shs_out is not None:
+        bs_parts.append(f"Est. Cash **~{_fmt_usd_short(cash_sh * shs_out)}** (${positioning['Cash/sh']}/sh)")
+    elif positioning.get("Cash/sh"):
+        bs_parts.append(f"Cash/sh **${positioning['Cash/sh']}**")
+    if ev_val is not None and mkt_cap is not None:
+        net_debt = ev_val - mkt_cap
+        label_nd = "Implied Net Debt" if net_debt >= 0 else "Implied Net Cash"
+        bs_parts.append(f"{label_nd} **~{_fmt_usd_short(abs(net_debt))}**")
+    if positioning.get("Debt/Eq"):
+        bs_parts.append(f"Debt/Eq **{positioning['Debt/Eq']}**")
+    if positioning.get("Shs Outstand"):
+        sh_str = f"Out {positioning['Shs Outstand']}"
+        if positioning.get("Shs Float"):
+            sh_str += f" (Float {positioning['Shs Float']})"
+        bs_parts.append(sh_str)
+    if bs_parts:
+        table_rows.append(("Balance Sheet & Dilution", " · ".join(bs_parts)))
+
+    # Technicals, Drawdown & Performance
+    tech_parts: list[str] = []
+    if positioning.get("52W High"):
+        tech_parts.append(f"52W High **${positioning['52W High']}**")
+    if positioning.get("52W Low"):
+        tech_parts.append(f"52W Low ${positioning['52W Low']}")
+    sma_bits = [f"{k} {positioning[k]}" for k in ("SMA20", "SMA50", "SMA200") if positioning.get(k)]
+    if sma_bits:
+        tech_parts.append("vs " + " / ".join(sma_bits))
+    perf_bits = [
+        f"{lbl} **{positioning[k]}**"
+        for lbl, k in (("1W", "Perf Week"), ("1M", "Perf Month"), ("YTD", "Perf YTD"))
+        if positioning.get(k)
+    ]
+    if perf_bits:
+        tech_parts.append("Perf " + " · ".join(perf_bits))
+    if tech_parts:
+        table_rows.append(("Technicals & Perf", " · ".join(tech_parts)))
+
+    if positioning.get("Earnings"):
+        table_rows.append(("Earnings Calendar", f"**{positioning['Earnings']}**"))
 
     if positioning.get("Short Float") or positioning.get("Short Interest"):
         si_parts = []
@@ -845,6 +1060,75 @@ def build_markdown(
         lines.append(f"| **{k}** | {v} |")
     lines.append("")
 
+    # 1B. Institutional Peer Relative Value & Cross-Monitor Unit Economics (NBIS)
+    if peer_comps or (cross_context and (cross_context.get("gpu") or cross_context.get("credit"))):
+        lines.append("### Institutional Relative Value & Unit Economics")
+        if peer_comps:
+            lines.append("| Ticker | Price | 1W / 1M / YTD | Mkt Cap | EV | TTM Sales | EV/Sales | Debt/Eq | Short Float | Earnings |")
+            lines.append("| :--- | ---: | :--- | ---: | ---: | ---: | ---: | ---: | ---: | :--- |")
+
+            def _peer_row(sym: str, pos: dict[str, str], bold: bool = False) -> str:
+                px = f"${pos['Price']}" if pos.get("Price") else "—"
+                perf = " / ".join(pos.get(k, "—") for k in ("Perf Week", "Perf Month", "Perf YTD"))
+                mc = f"${pos['Market Cap']}" if pos.get("Market Cap") else "—"
+                ev = f"${pos['Enterprise Value']}" if pos.get("Enterprise Value") else "—"
+                sl = f"${pos['Sales']}" if pos.get("Sales") else "—"
+                evs = compute_ev_sales(pos) or "—"
+                de = pos.get("Debt/Eq", "—")
+                sf = pos.get("Short Float", "—")
+                ea = pos.get("Earnings", "—")
+                tag = f"**{sym}**" if bold else sym
+                return f"| {tag} | {px} | {perf} | {mc} | {ev} | {sl} | {evs} | {de} | {sf} | {ea} |"
+
+            lines.append(_peer_row(TICKER, positioning, bold=True))
+            for peer in peer_comps:
+                lines.append(_peer_row(peer["ticker"], peer["pos"], bold=False))
+            lines.append("")
+
+        gpu = (cross_context or {}).get("gpu") or {}
+        credit = (cross_context or {}).get("credit") or {}
+        if gpu:
+            gpu_bits: list[str] = []
+            for label, n_col, s_col, c_col in (
+                ("B300", "nebius_b300", "settle_b300", "coreweave_b300"),
+                ("B200", "nebius_b200", "settle_b200", "coreweave_b200"),
+                ("H200", "nebius_h200", "settle_h200", "coreweave_h200"),
+                ("H100", "nebius_h100", "settle_h100", "coreweave_h100"),
+            ):
+                n_px = _parse_float(gpu.get(n_col, ""))
+                s_px = _parse_float(gpu.get(s_col, ""))
+                c_px = _parse_float(gpu.get(c_col, ""))
+                if n_px is not None:
+                    bit = f"**{label}** Nebius **${n_px:.2f}**"
+                    if s_px:
+                        prem = ((n_px - s_px) / s_px) * 100.0
+                        bit += f" vs Settle ${s_px:.2f} ({prem:+.0f}%)"
+                    if c_px:
+                        bit += f" / CRWV ${c_px:.2f}"
+                    gpu_bits.append(bit)
+            if gpu_bits:
+                lines.append(f"- **GPU Pricing Power ({gpu.get('date', 'latest')}):** " + " · ".join(gpu_bits))
+
+        if credit:
+            cr_bits: list[str] = []
+            crwv_cds = _parse_float(credit.get("crwv_5y_bp", ""))
+            crwv_bond = _parse_float(credit.get("crwv_bond_5y_bp", ""))
+            orcl_cds = _parse_float(credit.get("orcl_5y_bp", ""))
+            hyp_bond = _parse_float(credit.get("hyperscaler_bond_5y_bp", ""))
+            if crwv_cds is not None:
+                regime = "NORMALIZING (<1,000 bp)" if crwv_cds < 1000 else ("ACUTE STRESS (>1,300 bp)" if crwv_cds > 1300 else "ELEVATED (1,000–1,300 bp)")
+                bit = f"CRWV 5Y CDS **{crwv_cds:,.1f} bp** [{regime}]"
+                if crwv_bond is not None:
+                    bit += f" / 5Y Bond G-Spread {crwv_bond:,.1f} bp"
+                cr_bits.append(bit)
+            if orcl_cds is not None:
+                cr_bits.append(f"ORCL 5Y CDS **{orcl_cds:,.1f} bp**")
+            if hyp_bond is not None:
+                cr_bits.append(f"Hyperscaler 5Y Bond Avg **{hyp_bond:,.1f} bp**")
+            if cr_bits:
+                lines.append(f"- **Neocloud Financing / Credit Overhang ({credit.get('date', 'latest')}):** " + " · ".join(cr_bits))
+        lines.append("")
+
     # 2. SEC EDGAR Filings
     lines.append(f"### SEC EDGAR Filings (CIK {SEC_CIK})")
     if filings:
@@ -916,7 +1200,19 @@ def main() -> int:
     sentiment = fetch_finnhub_sentiment(TICKER, FINNHUB_API_KEY, now_utc)
     filings = fetch_sec_filings(TICKER, SEC_CIK, limit=5)
     news = fetch_news(TICKER, now_utc)
-    md = build_markdown(quote, positioning, options_flow, sentiment, filings, news, now_utc)
+    peer_comps = fetch_peer_comps(TICKER)
+    cross_context = load_nbis_cross_monitor_context() if TICKER.upper() == "NBIS" else None
+    md = build_markdown(
+        quote,
+        positioning,
+        options_flow,
+        sentiment,
+        filings,
+        news,
+        now_utc,
+        peer_comps=peer_comps,
+        cross_context=cross_context,
+    )
 
     if args.output:
         with open(args.output, "w", encoding="utf-8") as f:

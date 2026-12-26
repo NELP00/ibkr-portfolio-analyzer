@@ -32,12 +32,14 @@
 
   function formatInline(raw) {
     let s = escapeHtml(raw);
-    // Replace raw GitHub SVG URL with local proxy so it always loads crisply
+    // Only allow our own proxied GPU trend SVG (block arbitrary external images)
     s = s.replace(
       /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,
       (_, alt, url) => {
-        const src = url.includes('gpu-rent-trend.svg') ? `/api/gpu-trend.svg?t=${Date.now()}` : url;
-        return `<img src="${src}" alt="${alt}" loading="lazy" />`;
+        if (url.includes('gpu-rent-trend.svg')) {
+          return `<img src="/api/gpu-trend.svg?t=${Date.now()}" alt="${alt}" loading="lazy" />`;
+        }
+        return '';
       }
     );
     // Links

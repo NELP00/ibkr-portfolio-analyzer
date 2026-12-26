@@ -10,7 +10,22 @@ const GITHUB_REPO = process.env.GITHUB_REPO || 'NELP00/ibkr-portfolio-analyzer';
 const WATCHLIST_PATH = 'data/watchlist.json';
 const WORKFLOW_FILE = 'stocks-daily-monitor.yml';
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+const UNAUTH_REFRESH_COOLDOWN_MS = 60 * 1000; // 60s cooldown for unauthenticated ?refresh=1
 const SEC_TICKERS_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
+const MAX_WATCHLIST_SIZE = 25;
+
+const REPO_OWNER = GITHUB_REPO.split('/')[0];
+const TRUSTED_ISSUE_AUTHORS = new Set(['github-actions[bot]', REPO_OWNER]);
+const TRUSTED_COMMENT_AUTHORS = new Set(['github-actions[bot]']);
+
+const SECURITY_HEADERS = {
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'no-referrer',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=()',
+};
 
 const MACRO_MONITORS = [
   {
@@ -266,7 +281,9 @@ function extractSummaryMetrics(monitor, markdown) {
 
 async function loadMonitorsData(forceRefresh = false, token = '') {
   const now = Date.now();
-  if (!forceRefresh && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - monitorsCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && monitorsCache.payload && now - monitorsCache.fetchedAt < CACHE_TTL_MS) {
     return monitorsCache.payload;
   }
 
@@ -301,7 +318,8 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
 
   const issueByTitle = new Map();
   for (const issue of Array.isArray(openIssues) ? openIssues : []) {
-    if (!issue.pull_request && issue.title) {
+    const author = issue?.user?.login || '';
+    if (!issue.pull_request && issue.title && TRUSTED_ISSUE_AUTHORS.has(author)) {
       const existing = issueByTitle.get(issue.title);
       if (!existing || issue.number < existing.number) {
         issueByTitle.set(issue.title, issue);
@@ -338,9 +356,12 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
           `https://api.github.com/repos/${GITHUB_REPO}/issues/${issueNumber}/comments?per_page=30`,
           token
         );
-        const sorted = Array.isArray(comments)
-          ? [...comments].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+        const trustedComments = Array.isArray(comments)
+          ? comments.filter((c) => TRUSTED_COMMENT_AUTHORS.has(c?.user?.login || ''))
           : [];
+        const sorted = [...trustedComments].sort(
+          (a, b) => new Date(b.created_at) - new Date(a.created_at)
+        );
         const newest = sorted[0] || null;
         const markdown = newest ? newest.body || '' : '';
         const updatedAt = newest ? newest.updated_at || newest.created_at : matched?.updated_at || null;
@@ -393,9 +414,11 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
   return payload;
 }
 
-async function loadGpuSvg(forceRefresh = false) {
+async function loadGpuSvg(forceRefresh = false, token = '') {
   const now = Date.now();
-  if (!forceRefresh && svgCache.body && now - svgCache.fetchedAt < CACHE_TTL_MS) {
+  const canBypassCache =
+    forceRefresh && (Boolean(token) || now - svgCache.fetchedAt >= UNAUTH_REFRESH_COOLDOWN_MS);
+  if (!canBypassCache && svgCache.body && now - svgCache.fetchedAt < CACHE_TTL_MS) {
     return svgCache.body;
   }
   const body = await fetchText(
@@ -408,6 +431,7 @@ async function loadGpuSvg(forceRefresh = false) {
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
   });
@@ -416,19 +440,22 @@ function sendJson(res, status, data) {
 
 function serveStatic(res, filePath) {
   const resolved = path.resolve(__dirname, filePath);
-  if (!resolved.startsWith(__dirname)) {
-    res.writeHead(403);
+  if (!resolved.startsWith(__dirname + path.sep)) {
+    res.writeHead(403, SECURITY_HEADERS);
     res.end('Forbidden');
     return;
   }
   fs.readFile(resolved, (err, content) => {
     if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('Not Found');
       return;
     }
     const ext = path.extname(resolved).toLowerCase();
-    res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
+    });
     res.end(content);
   });
 }
@@ -462,13 +489,21 @@ const server = http.createServer(async (req, res) => {
       }
 
       const { watchlist, sha } = await fetchWatchlistFromGitHub(reqToken);
+      if (watchlist.length >= MAX_WATCHLIST_SIZE) {
+        return sendJson(res, 400, { error: `Watchlist limit reached (max ${MAX_WATCHLIST_SIZE} tickers).` });
+      }
       if (watchlist.some((w) => String(w.ticker).toUpperCase() === ticker)) {
         return sendJson(res, 409, { error: `${ticker} is already in your daily watchlist.` });
       }
 
       const secInfo = await lookupSecTicker(ticker);
-      const companyName = String(body.companyName || '').trim() || secInfo?.companyName || ticker;
-      const cik = String(body.cik || '').trim() || secInfo?.cik || '';
+      const rawCompany = String(body.companyName || '').replace(/[\r\n\t]/g, ' ').trim();
+      const companyName = (rawCompany || secInfo?.companyName || ticker).slice(0, 80);
+      const rawCik = String(body.cik || '').trim();
+      if (rawCik && !/^\d{1,10}$/.test(rawCik)) {
+        return sendJson(res, 400, { error: 'Invalid SEC CIK format (digits only, up to 10 digits).' });
+      }
+      const cik = rawCik ? rawCik.padStart(10, '0') : (secInfo?.cik || '');
 
       const newEntry = { ticker, companyName, cik };
       const updatedList = [...watchlist, newEntry];
@@ -531,14 +566,15 @@ const server = http.createServer(async (req, res) => {
     if (pathname === '/api/gpu-trend.svg') {
       const force = reqUrl.searchParams.get('refresh') === '1';
       try {
-        const svg = await loadGpuSvg(force);
+        const svg = await loadGpuSvg(force, reqToken);
         res.writeHead(200, {
+          ...SECURITY_HEADERS,
           'Content-Type': 'image/svg+xml; charset=utf-8',
           'Cache-Control': 'public, max-age=300',
         });
         res.end(svg);
       } catch (err) {
-        res.writeHead(502, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.writeHead(502, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
         res.end('GPU trend chart temporarily unavailable');
       }
       return;
@@ -554,7 +590,7 @@ const server = http.createServer(async (req, res) => {
       return serveStatic(res, 'app.js');
     }
 
-    res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.writeHead(404, { ...SECURITY_HEADERS, 'Content-Type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
   } catch (err) {
     console.error('[error] Request handler failed:', err.message);

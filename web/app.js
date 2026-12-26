@@ -1,0 +1,571 @@
+'use strict';
+
+(() => {
+  const state = {
+    monitors: [],
+    selectedMonitorId: 'nbis',
+    fetchedAt: null,
+    positions: [],
+    sortBy: 'value',
+  };
+
+  // --- Navigation ---
+  const navBtns = document.querySelectorAll('.nav-btn');
+  navBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      navBtns.forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      const target = btn.dataset.view;
+      document.querySelectorAll('.view').forEach((v) => v.classList.remove('active'));
+      document.getElementById(`view-${target}`)?.classList.add('active');
+    });
+  });
+
+  // --- Safe HTML / Markdown Renderer ---
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatInline(raw) {
+    let s = escapeHtml(raw);
+    // Replace raw GitHub SVG URL with local proxy so it always loads crisply
+    s = s.replace(
+      /!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g,
+      (_, alt, url) => {
+        const src = url.includes('gpu-rent-trend.svg') ? `/api/gpu-trend.svg?t=${Date.now()}` : url;
+        return `<img src="${src}" alt="${alt}" loading="lazy" />`;
+      }
+    );
+    // Links
+    s = s.replace(
+      /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+      '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
+    );
+    // Catalyst tags like `[EARNINGS]`
+    s = s.replace(/`\[([A-Z0-9 /]+)\]`/g, '<span class="tag-badge">$1</span>');
+    // Inline code
+    s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+    // Bold
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    // Italic
+    s = s.replace(/(^|[^*])_([^_]+)_/g, '$1<em>$2</em>');
+    return s;
+  }
+
+  function renderMarkdown(md) {
+    if (!md || !md.trim()) {
+      return '<p class="muted">No briefing content posted yet.</p>';
+    }
+    const lines = md.replace(/\r\n/g, '\n').split('\n');
+    const out = [];
+    let i = 0;
+
+    while (i < lines.length) {
+      const line = lines[i].trim();
+
+      if (!line) {
+        i++;
+        continue;
+      }
+
+      if (line === '---') {
+        out.push('<hr />');
+        i++;
+        continue;
+      }
+
+      if (line.startsWith('## ')) {
+        out.push(`<h2>${formatInline(line.slice(3))}</h2>`);
+        i++;
+        continue;
+      }
+      if (line.startsWith('### ')) {
+        out.push(`<h3>${formatInline(line.slice(4))}</h3>`);
+        i++;
+        continue;
+      }
+
+      // Markdown table
+      if (line.startsWith('|') && i + 1 < lines.length && lines[i + 1].trim().startsWith('|')) {
+        const headerCells = line.split('|').slice(1, -1).map((c) => c.trim());
+        const alignCells = lines[i + 1].trim().split('|').slice(1, -1).map((c) => c.trim());
+        const aligns = alignCells.map((a) => (a.endsWith(':') && !a.startsWith(':') ? 'num' : ''));
+        i += 2;
+        const rows = [];
+        while (i < lines.length && lines[i].trim().startsWith('|')) {
+          rows.push(lines[i].trim().split('|').slice(1, -1).map((c) => c.trim()));
+          i++;
+        }
+        let html = '<div class="table-wrap"><table><thead><tr>';
+        headerCells.forEach((c, idx) => {
+          html += `<th class="${aligns[idx] || ''}">${formatInline(c)}</th>`;
+        });
+        html += '</tr></thead><tbody>';
+        rows.forEach((r) => {
+          html += '<tr>';
+          r.forEach((c, idx) => {
+            html += `<td class="${aligns[idx] || ''}">${formatInline(c)}</td>`;
+          });
+          html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        out.push(html);
+        continue;
+      }
+
+      // Bullet list
+      if (line.startsWith('- ')) {
+        let html = '<ul>';
+        while (i < lines.length && lines[i].trim().startsWith('- ')) {
+          html += `<li>${formatInline(lines[i].trim().slice(2))}</li>`;
+          i++;
+        }
+        html += '</ul>';
+        out.push(html);
+        continue;
+      }
+
+      out.push(`<p>${formatInline(line)}</p>`);
+      i++;
+    }
+    return out.join('\n');
+  }
+
+  function formatHktTime(iso) {
+    if (!iso) return 'Not yet run';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleString('en-HK', {
+      timeZone: 'Asia/Hong_Kong',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }) + ' HKT';
+  }
+
+  function renderOverviewCards() {
+    const grid = document.getElementById('overviewGrid');
+    grid.innerHTML = '';
+
+    state.monitors.forEach((m) => {
+      const card = document.createElement('div');
+      card.className = `monitor-card ${m.id === state.selectedMonitorId ? 'selected' : ''}`;
+      card.addEventListener('click', () => {
+        state.selectedMonitorId = m.id;
+        renderOverviewCards();
+        renderTabs();
+        renderMonitorDetail();
+      });
+
+      const s = m.summary || {};
+      let primaryHtml = '<span class="muted">View report</span>';
+      let footHtml = `Updated ${formatHktTime(m.updatedAt)}`;
+
+      if (m.category === 'stock') {
+        const chg = s.changePct || '';
+        const pillClass = chg.startsWith('+') ? 'pill-pos' : chg.startsWith('-') ? 'pill-neg' : 'pill-neu';
+        primaryHtml = `<span>${escapeHtml(s.price || '—')}</span>${chg ? `<span class="${pillClass}">${escapeHtml(chg)}</span>` : ''}`;
+        const footParts = [];
+        if (s.shortFloat) footParts.push(`SI ${s.shortFloat}`);
+        if (s.iv30d) footParts.push(`IV ${s.iv30d}`);
+        if (s.sentiment) footParts.push(s.sentiment);
+        footHtml = footParts.length ? escapeHtml(footParts.join(' · ')) : footHtml;
+      } else if (m.id === 'gpu-rent') {
+        primaryHtml = `<span>${escapeHtml(s.h100 || '—')}</span><span class="pill-neu">H100</span>`;
+        const parts = [];
+        if (s.h200) parts.push(`H200 ${s.h200}`);
+        if (s.b200) parts.push(`B200 ${s.b200}`);
+        footHtml = parts.length ? `Nebius · ${escapeHtml(parts.join(' · '))}` : footHtml;
+      } else if (m.id === 'fedwatch') {
+        primaryHtml = `<span>${escapeHtml(s.us10y || '—')}</span><span class="pill-neu">10Y UST</span>`;
+        footHtml = s.nextMeeting && s.baseCase
+          ? escapeHtml(`${s.nextMeeting}: ${s.baseCase}`)
+          : footHtml;
+      }
+
+      card.innerHTML = `
+        <div class="card-top">
+          <span class="card-ticker">${escapeHtml(m.label)}</span>
+          <span class="card-time">${escapeHtml(m.scheduleHkt)}</span>
+        </div>
+        <div class="card-sub">${escapeHtml(m.subtitle)}</div>
+        <div class="card-primary">${primaryHtml}</div>
+        <div class="card-foot">${footHtml}</div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  function renderTabs() {
+    const tabsEl = document.getElementById('monitorTabs');
+    tabsEl.innerHTML = '';
+    state.monitors.forEach((m) => {
+      const btn = document.createElement('button');
+      btn.className = `tab-btn ${m.id === state.selectedMonitorId ? 'active' : ''}`;
+      btn.textContent = `${m.label} — ${m.subtitle}`;
+      btn.addEventListener('click', () => {
+        state.selectedMonitorId = m.id;
+        renderOverviewCards();
+        renderTabs();
+        renderMonitorDetail();
+      });
+      tabsEl.appendChild(btn);
+    });
+  }
+
+  function renderMonitorDetail() {
+    const el = document.getElementById('monitorDetail');
+    const m = state.monitors.find((x) => x.id === state.selectedMonitorId) || state.monitors[0];
+    if (!m) {
+      el.innerHTML = '<p class="muted">No monitors loaded yet.</p>';
+      return;
+    }
+
+    const chartBanner = m.id === 'gpu-rent' && !m.markdown.includes('gpu-rent-trend.svg')
+      ? `<h3>Price Trend</h3><img src="/api/gpu-trend.svg?t=${Date.now()}" alt="Cloud GPU Rental Price Trend" />`
+      : '';
+
+    el.innerHTML = `
+      <div class="detail-meta-bar">
+        <span><strong>${escapeHtml(m.label)}</strong> (${escapeHtml(m.subtitle)}) · Daily at ${escapeHtml(m.scheduleHkt)} · Last updated ${escapeHtml(formatHktTime(m.updatedAt))}</span>
+        <a href="${escapeHtml(m.issueUrl)}" target="_blank" rel="noopener noreferrer">Open History Thread (#${m.issueNumber}) ↗</a>
+      </div>
+      <div class="md-content">
+        ${chartBanner}
+        ${m.error ? `<p class="neg">Error loading briefing: ${escapeHtml(m.error)}</p>` : renderMarkdown(m.markdown)}
+      </div>
+    `;
+  }
+
+  async function fetchMonitors(force = false) {
+    const btn = document.getElementById('refreshBtn');
+    const meta = document.getElementById('monitorsMeta');
+    btn.disabled = true;
+    btn.textContent = '↻ Loading...';
+    try {
+      const res = await fetch(`/api/monitors${force ? '?refresh=1' : ''}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      state.monitors = data.monitors || [];
+      state.fetchedAt = data.fetchedAt;
+      meta.textContent = `Showing latest automated briefings · Synced ${formatHktTime(data.fetchedAt)}`;
+      renderOverviewCards();
+      renderTabs();
+      renderMonitorDetail();
+    } catch (err) {
+      meta.textContent = `Unable to load monitors: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '↻ Refresh';
+    }
+  }
+
+  document.getElementById('refreshBtn').addEventListener('click', () => fetchMonitors(true));
+
+  // --- Client-Side IBKR CSV Portfolio Analyzer ---
+  function parseCsv(text) {
+    const rows = [];
+    let cur = [];
+    let field = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (inQuotes) {
+        if (ch === '"' && text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        cur.push(field.trim());
+        field = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        cur.push(field.trim());
+        if (cur.some((c) => c !== '')) rows.push(cur);
+        cur = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    if (field !== '' || cur.length > 0) {
+      cur.push(field.trim());
+      if (cur.some((c) => c !== '')) rows.push(cur);
+    }
+    if (rows.length < 2) return [];
+
+    const headers = rows[0].map((h) => h.replace(/^\uFEFF/, '').trim());
+    return rows.slice(1).map((r) => {
+      const obj = {};
+      headers.forEach((h, idx) => {
+        obj[h] = r[idx] !== undefined ? r[idx] : '';
+      });
+      return obj;
+    });
+  }
+
+  function parseOccOption(symbol) {
+    const m = symbol.match(/^([A-Z]+)\s+(\d{2})(\d{2})(\d{2})([CP])(\d{8})$/);
+    if (!m) return null;
+    return {
+      underlying: m[1],
+      expiry: `20${m[2]}-${m[3]}-${m[4]}`,
+      right: m[5] === 'C' ? 'Call' : 'Put',
+      strike: Number(m[6]) / 1000,
+    };
+  }
+
+  function normalizePositions(rawRows) {
+    const parsed = [];
+    for (const r of rawRows) {
+      const symbol = (r.Symbol || '').trim();
+      if (!symbol) continue;
+
+      const isFlex = r.PositionValue !== undefined || r.FifoPnlUnrealized !== undefined;
+      const qty = Number(r.Quantity || 0);
+      const value = Number(isFlex ? r.PositionValue : r.ValueUSD || 0);
+      const pnl = Number(isFlex ? r.FifoPnlUnrealized : r.UnrealizedPnlUSD || 0);
+      if (!Number.isFinite(value) || value === 0) continue;
+
+      const rawClass = (r.AssetClass || '').trim();
+      const isOption = rawClass === 'OPT' || rawClass.toLowerCase().includes('option') || Boolean(parseOccOption(symbol));
+      const assetClass = isOption ? 'Options' : (rawClass === 'STK' ? 'Equities' : (rawClass || 'Equities'));
+      const costBasis = isFlex && r.CostBasisMoney !== undefined ? Number(r.CostBasisMoney) : value - pnl;
+      const mult = isOption ? 100 : 1;
+      const mark = isFlex && r.MarkPrice !== undefined
+        ? Number(r.MarkPrice)
+        : (qty ? value / (qty * mult) : 0);
+      const avgCost = isFlex && r.CostBasisPrice !== undefined
+        ? Number(r.CostBasisPrice)
+        : (qty ? costBasis / (qty * mult) : 0);
+      const retPct = costBasis > 0 ? (pnl / costBasis) * 100 : 0;
+      const occ = parseOccOption(symbol);
+      const underlying = occ ? occ.underlying : symbol.split(/\s+/)[0];
+
+      parsed.push({
+        symbol,
+        underlying,
+        assetClass,
+        isOption,
+        occ,
+        qty,
+        mark,
+        avgCost,
+        value,
+        costBasis,
+        pnl,
+        retPct,
+      });
+    }
+    const totalVal = parsed.reduce((acc, p) => acc + p.value, 0);
+    parsed.forEach((p) => {
+      p.weightPct = totalVal > 0 ? (p.value / totalVal) * 100 : 0;
+    });
+    return parsed;
+  }
+
+  const fmtUsd = (n, signed = false) => {
+    const abs = Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (signed) return `${n >= 0 ? '+' : '-'}$${abs}`;
+    return `${n < 0 ? '-' : ''}$${abs}`;
+  };
+
+  function renderPortfolio() {
+    const positions = state.positions;
+    if (!positions.length) return;
+
+    document.getElementById('portfolioResults').classList.remove('hidden');
+
+    const totalVal = positions.reduce((a, p) => a + p.value, 0);
+    const totalCost = positions.reduce((a, p) => a + p.costBasis, 0);
+    const totalPnl = positions.reduce((a, p) => a + p.pnl, 0);
+    const totalRet = totalCost > 0 ? (totalPnl / totalCost) * 100 : 0;
+
+    // Group by underlying
+    const undMap = new Map();
+    for (const p of positions) {
+      undMap.set(p.underlying, (undMap.get(p.underlying) || 0) + p.value);
+    }
+    const underlyings = [...undMap.entries()]
+      .map(([sym, val]) => ({ sym, val, pct: (val / totalVal) * 100 }))
+      .sort((a, b) => b.val - a.val);
+
+    const hhi = underlyings.reduce((acc, u) => acc + Math.pow(u.pct / 100, 2), 0) * 10000;
+    const effN = hhi > 0 ? 10000 / hhi : 0;
+
+    const eqVal = positions.filter((p) => !p.isOption).reduce((a, p) => a + p.value, 0);
+    const optVal = positions.filter((p) => p.isOption).reduce((a, p) => a + p.value, 0);
+    const winners = positions.filter((p) => p.pnl >= 0).length;
+
+    document.getElementById('portfolioKpis').innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Total Market Value</div>
+        <div class="kpi-value">${fmtUsd(totalVal)}</div>
+        <div class="kpi-sub">${positions.length} positions · ${underlyings.length} underlyings</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Cost Basis</div>
+        <div class="kpi-value">${fmtUsd(totalCost)}</div>
+        <div class="kpi-sub">${winners} winners / ${positions.length - winners} losers</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Unrealized P&amp;L</div>
+        <div class="kpi-value ${totalPnl >= 0 ? 'pos' : 'neg'}">${fmtUsd(totalPnl, true)}</div>
+        <div class="kpi-sub ${totalRet >= 0 ? 'pos' : 'neg'}">${totalRet >= 0 ? '+' : ''}${totalRet.toFixed(2)}% vs cost</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Concentration (Underlying HHI)</div>
+        <div class="kpi-value">${Math.round(hhi).toLocaleString()}</div>
+        <div class="kpi-sub">Effective N = ${effN.toFixed(2)} · Top 1: ${underlyings[0]?.sym || '—'} (${underlyings[0]?.pct.toFixed(1) || 0}%)</div>
+      </div>
+    `;
+
+    // Underlying bars
+    document.getElementById('underlyingBars').innerHTML = underlyings
+      .map(
+        (u) => `
+        <div class="bar-row">
+          <div class="bar-meta">
+            <strong>${escapeHtml(u.sym)}</strong>
+            <span>${fmtUsd(u.val)} (${u.pct.toFixed(2)}%)</span>
+          </div>
+          <div class="bar-track"><div class="bar-fill" style="width:${Math.min(100, u.pct)}%"></div></div>
+        </div>`
+      )
+      .join('');
+
+    // Asset mix box
+    const top3Pct = underlyings.slice(0, 3).reduce((a, u) => a + u.pct, 0);
+    document.getElementById('assetMixBox').innerHTML = `
+      <div class="mix-item"><span>Equities</span><strong>${fmtUsd(eqVal)} (${((eqVal / totalVal) * 100).toFixed(1)}%)</strong></div>
+      <div class="mix-item"><span>Options</span><strong>${fmtUsd(optVal)} (${((optVal / totalVal) * 100).toFixed(1)}%)</strong></div>
+      <div class="mix-item"><span>Top 1 Underlying</span><strong>${escapeHtml(underlyings[0]?.sym || '—')} (${underlyings[0]?.pct.toFixed(1) || 0}%)</strong></div>
+      <div class="mix-item"><span>Top 3 Underlyings</span><strong>${top3Pct.toFixed(1)}%</strong></div>
+    `;
+
+    // Holdings table
+    const sorted = [...positions].sort((a, b) => {
+      if (state.sortBy === 'pnl') return a.pnl - b.pnl;
+      if (state.sortBy === 'ret') return a.retPct - b.retPct;
+      if (state.sortBy === 'symbol') return a.symbol.localeCompare(b.symbol);
+      return b.value - a.value;
+    });
+
+    const tbody = document.querySelector('#holdingsTable tbody');
+    tbody.innerHTML = sorted
+      .map(
+        (p) => `
+        <tr>
+          <td><strong>${escapeHtml(p.symbol)}</strong></td>
+          <td>${escapeHtml(p.assetClass)}</td>
+          <td class="num">${p.qty.toLocaleString()}</td>
+          <td class="num">$${p.mark.toFixed(2)}</td>
+          <td class="num">$${p.avgCost.toFixed(2)}</td>
+          <td class="num"><strong>${fmtUsd(p.value)}</strong></td>
+          <td class="num">${p.weightPct.toFixed(2)}%</td>
+          <td class="num ${p.pnl >= 0 ? 'pos' : 'neg'}">${fmtUsd(p.pnl, true)}</td>
+          <td class="num ${p.retPct >= 0 ? 'pos' : 'neg'}">${p.retPct >= 0 ? '+' : ''}${p.retPct.toFixed(2)}%</td>
+        </tr>`
+      )
+      .join('');
+
+    // Options breakeven section
+    const opts = positions.filter((p) => p.isOption && p.occ);
+    const optSec = document.getElementById('optionsSection');
+    if (opts.length) {
+      optSec.classList.remove('hidden');
+      const spotByUnd = new Map(positions.filter((p) => !p.isOption).map((p) => [p.underlying, p.mark]));
+      document.getElementById('optionsList').innerHTML = opts
+        .map((o) => {
+          const spot = spotByUnd.get(o.underlying);
+          const curBe = o.occ.right === 'Call' ? o.occ.strike + o.mark : o.occ.strike - o.mark;
+          const entryBe = o.occ.right === 'Call' ? o.occ.strike + o.avgCost : o.occ.strike - o.avgCost;
+          const notionalShares = Math.abs(o.qty) * 100;
+          const spotInfo = spot
+            ? `Spot $${spot.toFixed(2)} · To current breakeven: <strong>${(((curBe / spot) - 1) * 100).toFixed(1)}%</strong>`
+            : '';
+          return `
+            <div class="option-card">
+              <div><strong>${escapeHtml(o.symbol)}</strong> — ${o.qty}x ${o.occ.underlying} ${o.occ.expiry} $${o.occ.strike} ${o.occ.right}</div>
+              <div class="muted small" style="margin-top:0.35rem;">
+                Notional: <strong>${notionalShares.toLocaleString()} shares</strong> ·
+                Current Breakeven: <strong>$${curBe.toFixed(2)}</strong> ·
+                Entry Breakeven: <strong>$${entryBe.toFixed(2)}</strong>
+                ${spotInfo ? ` · ${spotInfo}` : ''}
+              </div>
+            </div>`;
+        })
+        .join('');
+    } else {
+      optSec.classList.add('hidden');
+    }
+  }
+
+  function handleCsvText(text) {
+    const raw = parseCsv(text);
+    const normalized = normalizePositions(raw);
+    if (!normalized.length) {
+      alert('Could not find valid IBKR position rows in that CSV file.');
+      return;
+    }
+    state.positions = normalized;
+    renderPortfolio();
+  }
+
+  document.getElementById('csvFileInput').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleCsvText(String(reader.result || ''));
+    reader.readAsText(file);
+  });
+
+  const dropZone = document.getElementById('dropZone');
+  dropZone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    dropZone.classList.add('dragover');
+  });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    const file = e.dataTransfer?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => handleCsvText(String(reader.result || ''));
+    reader.readAsText(file);
+  });
+
+  document.getElementById('sortSelect').addEventListener('change', (e) => {
+    state.sortBy = e.target.value;
+    renderPortfolio();
+  });
+
+  document.getElementById('loadDemoBtn').addEventListener('click', () => {
+    const sampleCsv = [
+      'Symbol,AssetClass,Quantity,MarkPrice,PositionValue,CostBasisPrice,CostBasisMoney,FifoPnlUnrealized',
+      'NVDA,STK,400,140.00,56000,115.00,46000,10000',
+      'MSFT,STK,120,440.00,52800,390.00,46800,6000',
+      'VOO,STK,60,545.00,32700,490.00,29400,3300',
+      'NVDA  271217C00180000,OPT,5,24.50,12250,31.00,15500,-3250',
+      'SGOV,STK,150,100.40,15060,100.20,15030,30',
+    ].join('\n');
+    handleCsvText(sampleCsv);
+  });
+
+  // Initial load
+  fetchMonitors(false);
+})();

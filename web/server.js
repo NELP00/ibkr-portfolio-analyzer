@@ -155,30 +155,28 @@ async function lookupSecTicker(ticker) {
 }
 
 async function fetchWatchlistFromGitHub(token = '') {
-  try {
-    const fileData = await fetchJson(
-      `https://api.github.com/repos/${GITHUB_REPO}/contents/${WATCHLIST_PATH}`,
-      token
-    );
-    const decoded = Buffer.from(fileData.content || '', 'base64').toString('utf8');
-    const list = JSON.parse(decoded);
-    return {
-      watchlist: Array.isArray(list) ? list : DEFAULT_WATCHLIST,
-      sha: fileData.sha || null,
-    };
-  } catch (err) {
-    if (token) throw err;
-    console.error('[warn] Falling back to raw watchlist.json:', err.message);
+  if (!token) {
     try {
       const raw = await fetchText(
         `https://raw.githubusercontent.com/${GITHUB_REPO}/main/${WATCHLIST_PATH}`
       );
       const list = JSON.parse(raw);
       return { watchlist: Array.isArray(list) ? list : DEFAULT_WATCHLIST, sha: null };
-    } catch {
+    } catch (err) {
+      console.error('[warn] Raw watchlist.json fetch failed:', err.message);
       return { watchlist: DEFAULT_WATCHLIST, sha: null };
     }
   }
+  const fileData = await fetchJson(
+    `https://api.github.com/repos/${GITHUB_REPO}/contents/${WATCHLIST_PATH}`,
+    token
+  );
+  const decoded = Buffer.from(fileData.content || '', 'base64').toString('utf8');
+  const list = JSON.parse(decoded);
+  return {
+    watchlist: Array.isArray(list) ? list : DEFAULT_WATCHLIST,
+    sha: fileData.sha || null,
+  };
 }
 
 async function saveWatchlistToGitHub(watchlist, sha, commitMessage, token) {
@@ -318,7 +316,10 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
     return monitorsCache.payload;
   }
 
-  const { watchlist } = await fetchWatchlistFromGitHub(token);
+  const cacheBust = canBypassCache ? `?t=${now}` : '';
+  const rawBase = `https://raw.githubusercontent.com/${GITHUB_REPO}/main`;
+
+  const { watchlist } = await fetchWatchlistFromGitHub('');
 
   const stockMonitors = watchlist.map((item) => {
     const ticker = String(item.ticker || '').trim().toUpperCase();
@@ -337,73 +338,53 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
 
   const allMonitors = [...stockMonitors, ...MACRO_MONITORS];
 
-  let openIssues = [];
+  let reportsIndex = {};
   try {
-    openIssues = await fetchJson(
-      `https://api.github.com/repos/${GITHUB_REPO}/issues?state=open&per_page=100`,
-      token
-    );
+    const idxRaw = await fetchText(`${rawBase}/data/reports/index.json${cacheBust}`);
+    const parsed = JSON.parse(idxRaw);
+    if (parsed && typeof parsed === 'object') reportsIndex = parsed;
   } catch (err) {
-    console.error('[warn] Failed to list GitHub issues:', err.message);
-  }
-
-  const issueByTitle = new Map();
-  for (const issue of Array.isArray(openIssues) ? openIssues : []) {
-    const author = issue?.user?.login || '';
-    if (!issue.pull_request && issue.title && TRUSTED_ISSUE_AUTHORS.has(author)) {
-      const existing = issueByTitle.get(issue.title);
-      if (!existing || issue.number < existing.number) {
-        issueByTitle.set(issue.title, issue);
-      }
-    }
+    console.error('[warn] Failed to load data/reports/index.json:', err.message);
   }
 
   const results = await Promise.all(
     allMonitors.map(async (m) => {
-      const matched = issueByTitle.get(m.issueTitle);
-      const issueNumber = matched ? matched.number : m.fallbackIssueNumber;
-      const issueUrl = matched
-        ? matched.html_url
-        : issueNumber
+      const meta = reportsIndex[m.id] || {};
+      const issueNumber = meta.issueNumber || m.fallbackIssueNumber || null;
+      const issueUrl =
+        meta.issueUrl ||
+        (issueNumber
           ? `https://github.com/${GITHUB_REPO}/issues/${issueNumber}`
-          : `https://github.com/${GITHUB_REPO}/issues`;
-
-      if (!issueNumber) {
-        return {
-          ...m,
-          issueNumber: null,
-          issueUrl,
-          updatedAt: null,
-          markdown: '',
-          historyCount: 0,
-          summary: {},
-          pendingFirstRun: true,
-          error: null,
-        };
-      }
+          : `https://github.com/${GITHUB_REPO}/issues`);
 
       try {
-        const comments = await fetchJson(
-          `https://api.github.com/repos/${GITHUB_REPO}/issues/${issueNumber}/comments?per_page=30`,
-          token
-        );
-        const trustedComments = Array.isArray(comments)
-          ? comments.filter((c) => TRUSTED_COMMENT_AUTHORS.has(c?.user?.login || ''))
-          : [];
-        const sorted = [...trustedComments].sort(
-          (a, b) => new Date(b.created_at) - new Date(a.created_at)
-        );
-        const newest = sorted[0] || null;
-        const markdown = newest ? newest.body || '' : '';
-        const updatedAt = newest ? newest.updated_at || newest.created_at : matched?.updated_at || null;
-
+        const res = await fetch(`${rawBase}/data/reports/${encodeURIComponent(m.id)}.md${cacheBust}`, {
+          headers: { 'User-Agent': 'ibkr-portfolio-analyzer-web/1.0' },
+        });
+        if (res.status === 404) {
+          return {
+            ...m,
+            issueNumber,
+            issueUrl,
+            updatedAt: meta.updatedAt || null,
+            markdown: '',
+            historyCount: 0,
+            summary: {},
+            pendingFirstRun: true,
+            error: null,
+          };
+        }
+        if (!res.ok) {
+          throw new Error(`HTTP ${res.status} loading report`);
+        }
+        const markdown = await res.text();
         return {
           ...m,
           issueNumber,
           issueUrl,
-          updatedAt,
+          updatedAt: meta.updatedAt || null,
           markdown,
-          historyCount: sorted.length,
+          historyCount: markdown ? 1 : 0,
           summary: extractSummaryMetrics(m, markdown),
           pendingFirstRun: !markdown,
           error: null,
@@ -413,7 +394,7 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
           ...m,
           issueNumber,
           issueUrl,
-          updatedAt: null,
+          updatedAt: meta.updatedAt || null,
           markdown: '',
           historyCount: 0,
           summary: {},
@@ -426,9 +407,7 @@ async function loadMonitorsData(forceRefresh = false, token = '') {
 
   let gpuHistoryCsv = '';
   try {
-    gpuHistoryCsv = await fetchText(
-      `https://raw.githubusercontent.com/${GITHUB_REPO}/main/data/gpu-rent-history.csv`
-    );
+    gpuHistoryCsv = await fetchText(`${rawBase}/data/gpu-rent-history.csv${cacheBust}`);
   } catch (err) {
     console.error('[warn] Failed to load GPU history CSV:', err.message);
   }

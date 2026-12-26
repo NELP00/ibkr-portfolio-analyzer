@@ -12,7 +12,7 @@ on:
         default: ''
 
 permissions:
-  contents: read
+  contents: write
   issues: write
 
 jobs:
@@ -33,11 +33,13 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
           ONLY_TICKER: ${{ github.event.inputs.ticker }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           python3 - << 'PYEOF'
           import json, os, subprocess, sys
 
           only = (os.getenv("ONLY_TICKER") or "").strip().upper()
+          repo = os.getenv("GITHUB_REPOSITORY", "NELP00/ibkr-portfolio-analyzer")
           with open("data/watchlist.json", encoding="utf-8") as f:
               watchlist = json.load(f)
 
@@ -99,5 +101,27 @@ jobs:
                   env=env,
                   check=True,
               )
-              print(f"Posted {ticker} briefing to Issue #{issue_num}", flush=True)
+              subprocess.run(
+                  [
+                      "python3", "scripts/publish_report.py",
+                      "--id", ticker.lower(),
+                      "--input", out_file,
+                      "--issue-number", issue_num,
+                      "--repo", repo,
+                  ],
+                  env=env,
+                  check=True,
+              )
+              print(f"Posted {ticker} briefing to Issue #{issue_num} and data/reports/{ticker.lower()}.md", flush=True)
           PYEOF
+
+      - name: Commit published stock reports
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update latest stock monitor reports [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

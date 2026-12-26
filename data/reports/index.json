@@ -1,0 +1,37 @@
+{
+  "ai-credit": {
+    "issueNumber": 8,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/8",
+    "updatedAt": "2026-12-26T07:30:42Z"
+  },
+  "be": {
+    "issueNumber": 3,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/3",
+    "updatedAt": "2026-12-25T22:44:32Z"
+  },
+  "eroc": {
+    "issueNumber": 2,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/2",
+    "updatedAt": "2026-12-25T22:33:22Z"
+  },
+  "fedwatch": {
+    "issueNumber": 6,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/6",
+    "updatedAt": "2026-12-25T22:53:55Z"
+  },
+  "gpu-rent": {
+    "issueNumber": 7,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/7",
+    "updatedAt": "2026-12-26T05:54:20Z"
+  },
+  "nbis": {
+    "issueNumber": 1,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/1",
+    "updatedAt": "2026-12-26T04:19:12Z"
+  },
+  "rkt": {
+    "issueNumber": 4,
+    "issueUrl": "https://github.com/NELP00/ibkr-portfolio-analyzer/issues/4",
+    "updatedAt": "2026-12-25T11:46:36Z"
+  }
+}

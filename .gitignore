@@ -23,5 +23,6 @@ __pycache__/
 !web/package.json
 !web/index.html
 
-# Track dynamic stock watchlist
+# Track dynamic stock watchlist & published report metadata
 !data/watchlist.json
+!data/reports/index.json

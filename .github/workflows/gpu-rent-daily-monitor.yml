@@ -35,17 +35,7 @@ jobs:
             --chart-url "$CHART_URL"
           cat gpu-rent-digest.md >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Commit updated history CSV and SVG trend chart
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/gpu-rent-history.csv data/gpu-market-index.csv data/gpu-rent-trend.svg
-          if ! git diff --cached --quiet; then
-            git commit -m "Update GPU rental history, market index & trend chart [skip ci]"
-            git push
-          fi
-
-      - name: Post briefing to rolling GitHub Issue
+      - name: Post briefing to rolling GitHub Issue & publish report
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -60,8 +50,24 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for **Cloud GPU Rental Pricing** (B300, B200, H200, H100, A100, L40S across Nebius AI Cloud, RunPod, and Vast.ai spot) with daily trend chart. Subscribe to this issue to receive daily updates at 8:20 AM HKT.")
+              --body "Automated daily briefing thread for **Cloud GPU Rental Pricing** (B300, B200, H200, H100, A100, L40S across Nebius AI Cloud, CoreWeave, Lambda, RunPod, and Vast.ai spot) with daily trend chart. Runs daily at 06:20 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 
           gh issue comment "$ISSUE_NUM" --body-file gpu-rent-digest.md
+          python3 scripts/publish_report.py \
+            --id gpu-rent \
+            --input gpu-rent-digest.md \
+            --issue-number "$ISSUE_NUM" \
+            --repo "${{ github.repository }}"
+
+      - name: Commit updated history CSV, SVG trend chart & latest report
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/gpu-rent-history.csv data/gpu-market-index.csv data/gpu-rent-trend.svg data/reports/
+          if ! git diff --cached --quiet; then
+            git commit -m "Update GPU rental history, market index, chart & report [skip ci]"
+            git pull --rebase origin main
+            git push
+          fi

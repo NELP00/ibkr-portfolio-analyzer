@@ -1,0 +1,103 @@
+name: Stocks Daily News Monitor
+
+on:
+  schedule:
+    # Runs daily at 22:00 UTC (06:00 AM Hong Kong Time, after US market close)
+    - cron: '0 22 * * *'
+  workflow_dispatch:
+    inputs:
+      ticker:
+        description: 'Optional single ticker to run (leave blank to run entire watchlist)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monitor-stocks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run daily monitor for watchlist tickers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          ALERT_WEBHOOK_URL: ${{ secrets.ALERT_WEBHOOK_URL }}
+          ONLY_TICKER: ${{ github.event.inputs.ticker }}
+        run: |
+          python3 - << 'PYEOF'
+          import json, os, subprocess, sys
+
+          only = (os.getenv("ONLY_TICKER") or "").strip().upper()
+          with open("data/watchlist.json", encoding="utf-8") as f:
+              watchlist = json.load(f)
+
+          targets = [w for w in watchlist if not only or w["ticker"].upper() == only]
+          if not targets:
+              print(f"No matching ticker found in data/watchlist.json for '{only}'")
+              sys.exit(0)
+
+          for item in targets:
+              ticker = item["ticker"].strip().upper()
+              company = item.get("companyName") or ticker
+              cik = str(item.get("cik") or "").strip()
+              out_file = f"{ticker.lower()}-digest.md"
+
+              print(f"=== Running monitor for {ticker} ({company}) ===", flush=True)
+              env = os.environ.copy()
+              env["MONITOR_TICKER"] = ticker
+              env["COMPANY_NAME"] = company
+              env["SEC_CIK"] = cik
+              env["NEWS_LOOKBACK_HOURS"] = "36"
+
+              subprocess.run(
+                  ["python3", "scripts/monitor_stock.py", "--output", out_file],
+                  env=env,
+                  check=True,
+              )
+
+              # Append to step summary
+              with open(out_file, encoding="utf-8") as df, open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sf:
+                  sf.write(df.read() + "\n")
+
+              # Find or create rolling GitHub Issue
+              issue_title = f"{ticker} Daily News & Catalyst Monitor"
+              issues_raw = subprocess.check_output(
+                  ["gh", "issue", "list", "--state", "open", "--limit", "100", "--json", "number,title"],
+                  env=env,
+                  text=True,
+              )
+              issues = json.loads(issues_raw)
+              matches = sorted([i["number"] for i in issues if i["title"] == issue_title])
+
+              if matches:
+                  issue_num = str(matches[0])
+              else:
+                  body = (
+                      f"Automated daily briefing thread for **{ticker} ({company})** "
+                      "price, positioning, options flow, sentiment, SEC EDGAR filings, and news catalysts. "
+                      "Subscribe to this issue to receive daily notifications at 6:00 AM HKT."
+                  )
+                  url = subprocess.check_output(
+                      ["gh", "issue", "create", "--title", issue_title, "--body", body],
+                      env=env,
+                      text=True,
+                  ).strip()
+                  issue_num = url.rstrip("/").split("/")[-1]
+
+              subprocess.run(
+                  ["gh", "issue", "comment", issue_num, "--body-file", out_file],
+                  env=env,
+                  check=True,
+              )
+              print(f"Posted {ticker} briefing to Issue #{issue_num}", flush=True)
+          PYEOF

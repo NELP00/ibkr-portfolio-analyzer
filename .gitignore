@@ -20,3 +20,6 @@ __pycache__/
 # Track web dashboard files
 !web/package.json
 !web/index.html
+
+# Track dynamic stock watchlist
+!data/watchlist.json

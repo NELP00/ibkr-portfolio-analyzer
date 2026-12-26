@@ -18,9 +18,10 @@
       </div>
       <div class="topbar-actions">
         <nav class="main-nav" aria-label="Primary Views">
-          <button class="nav-btn active" data-view="monitors">Daily Monitors <span class="badge">6</span></button>
+          <button class="nav-btn active" data-view="monitors">Daily Monitors <span id="monitorCountBadge" class="badge">6</span></button>
           <button class="nav-btn" data-view="portfolio">Portfolio Analyzer</button>
         </nav>
+        <button id="manageTickersBtn" class="btn-primary" title="Add or remove daily stock monitors">+ Manage Tickers</button>
         <button id="refreshBtn" class="btn-secondary" title="Refresh live monitor briefings">↻ Refresh</button>
       </div>
     </div>
@@ -134,6 +135,56 @@
       </div>
     </section>
   </main>
+
+  <!-- MANAGE TICKERS MODAL -->
+  <div id="manageModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="manageModalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3 id="manageModalTitle">Manage Daily Stock Monitors</h3>
+          <p class="muted small">Add or remove tickers tracked every morning at 06:00 HKT.</p>
+        </div>
+        <button id="closeModalBtn" class="icon-close" aria-label="Close">✕</button>
+      </div>
+
+      <div id="modalStatus" class="status-banner hidden"></div>
+
+      <!-- Add Ticker Form -->
+      <form id="addTickerForm" class="add-ticker-form">
+        <input id="newTickerInput" type="text" placeholder="Ticker (e.g. PGY, COIN, NVDA)" maxlength="10" required />
+        <input id="newCompanyInput" type="text" placeholder="Company name (optional — auto-detected)" maxlength="60" />
+        <button type="submit" id="addTickerSubmit" class="btn-primary">Add &amp; Run</button>
+      </form>
+
+      <!-- Current Watchlist -->
+      <div class="modal-section">
+        <div class="modal-section-title">
+          <span>Active Stock Watchlist</span>
+          <button id="runAllStocksBtn" type="button" class="btn-secondary btn-sm">▶ Run All Now</button>
+        </div>
+        <div id="watchlistRows" class="watchlist-rows"></div>
+      </div>
+
+      <!-- GitHub Token Auth (Browser-Only) -->
+      <div class="modal-section token-box">
+        <div class="modal-section-title">
+          <span>Edit Authorization</span>
+          <span id="tokenStatusPill" class="pill-neu">Token Not Set</span>
+        </div>
+        <p class="muted small" style="margin-bottom:0.55rem;">
+          Changes save directly to <code>data/watchlist.json</code> in your repository. Enter a
+          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">GitHub Fine-Grained Token ↗</a>
+          scoped to <code>ibkr-portfolio-analyzer</code> with <strong>Contents (Read &amp; write)</strong> and <strong>Actions (Read &amp; write)</strong>.
+          Saved only in your browser's local storage.
+        </p>
+        <div class="token-input-row">
+          <input id="ghTokenInput" type="password" placeholder="github_pat_..." autocomplete="off" />
+          <button id="saveTokenBtn" type="button" class="btn-secondary">Save</button>
+          <button id="clearTokenBtn" type="button" class="btn-danger-outline">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <footer class="footer">
     <div class="container footer-inner">

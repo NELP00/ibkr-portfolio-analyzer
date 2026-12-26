@@ -246,18 +246,28 @@
   async function fetchMonitors(force = false) {
     const btn = document.getElementById('refreshBtn');
     const meta = document.getElementById('monitorsMeta');
+    const badge = document.getElementById('monitorCountBadge');
     btn.disabled = true;
     btn.textContent = '↻ Loading...';
     try {
-      const res = await fetch(`/api/monitors${force ? '?refresh=1' : ''}`);
+      const headers = {};
+      const token = getSavedToken();
+      if (token) headers['X-GitHub-Token'] = token;
+      const res = await fetch(`/api/monitors${force ? '?refresh=1' : ''}`, { headers });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       state.monitors = data.monitors || [];
+      state.watchlist = data.watchlist || [];
       state.fetchedAt = data.fetchedAt;
+      if (badge) badge.textContent = String(state.monitors.length);
+      if (!state.monitors.some((m) => m.id === state.selectedMonitorId) && state.monitors.length) {
+        state.selectedMonitorId = state.monitors[0].id;
+      }
       meta.textContent = `Showing latest automated briefings · Synced ${formatHktTime(data.fetchedAt)}`;
       renderOverviewCards();
       renderTabs();
       renderMonitorDetail();
+      renderWatchlistModalRows();
     } catch (err) {
       meta.textContent = `Unable to load monitors: ${err.message}`;
     } finally {
@@ -267,6 +277,191 @@
   }
 
   document.getElementById('refreshBtn').addEventListener('click', () => fetchMonitors(true));
+
+  // --- Manage Tickers Modal (Browser-Stored GitHub Fine-Grained Token) ---
+  const TOKEN_KEY = 'ibkr_monitor_gh_token';
+  const manageModal = document.getElementById('manageModal');
+  const modalStatus = document.getElementById('modalStatus');
+  const tokenStatusPill = document.getElementById('tokenStatusPill');
+  const ghTokenInput = document.getElementById('ghTokenInput');
+
+  function getSavedToken() {
+    try {
+      return (localStorage.getItem(TOKEN_KEY) || '').trim();
+    } catch {
+      return '';
+    }
+  }
+
+  function updateTokenStatusUi() {
+    const has = Boolean(getSavedToken());
+    if (has) {
+      tokenStatusPill.className = 'pill-pos';
+      tokenStatusPill.textContent = 'Token Saved';
+      ghTokenInput.placeholder = '•••••••••••• (saved in browser)';
+    } else {
+      tokenStatusPill.className = 'pill-neu';
+      tokenStatusPill.textContent = 'Token Not Set';
+      ghTokenInput.placeholder = 'github_pat_...';
+    }
+  }
+
+  function setModalStatus(msg, type = 'info') {
+    if (!msg) {
+      modalStatus.classList.add('hidden');
+      return;
+    }
+    modalStatus.textContent = msg;
+    modalStatus.className = `status-banner ${type}`;
+  }
+
+  function renderWatchlistModalRows() {
+    const container = document.getElementById('watchlistRows');
+    if (!container) return;
+    const list = state.watchlist || [];
+    if (!list.length) {
+      container.innerHTML = '<p class="muted small">No stock tickers configured yet.</p>';
+      return;
+    }
+    container.innerHTML = list
+      .map(
+        (w) => `
+        <div class="watchlist-item">
+          <div class="watchlist-item-info">
+            <strong>${escapeHtml(w.ticker)} <span class="muted small" style="font-weight:400;">— ${escapeHtml(w.companyName || w.ticker)}</span></strong>
+            <span class="muted small">${w.cik ? `SEC CIK ${escapeHtml(w.cik)}` : 'SEC CIK auto'}</span>
+          </div>
+          <div class="watchlist-item-actions">
+            <button type="button" class="btn-secondary btn-sm js-run-ticker" data-ticker="${escapeHtml(w.ticker)}">▶ Run</button>
+            <button type="button" class="btn-danger-outline btn-sm js-remove-ticker" data-ticker="${escapeHtml(w.ticker)}">Remove</button>
+          </div>
+        </div>`
+      )
+      .join('');
+
+    container.querySelectorAll('.js-remove-ticker').forEach((btn) => {
+      btn.addEventListener('click', () => handleRemoveTicker(btn.dataset.ticker));
+    });
+    container.querySelectorAll('.js-run-ticker').forEach((btn) => {
+      btn.addEventListener('click', () => handleRunTicker(btn.dataset.ticker));
+    });
+  }
+
+  async function apiMutate(endpoint, payload) {
+    const token = getSavedToken();
+    if (!token) {
+      setModalStatus('Please save your GitHub Fine-Grained Token below before editing the watchlist.', 'err');
+      ghTokenInput.focus();
+      return null;
+    }
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-GitHub-Token': token,
+      },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(data.error || `Request failed (HTTP ${res.status})`);
+    }
+    return data;
+  }
+
+  async function handleAddTicker(e) {
+    e.preventDefault();
+    const tickerEl = document.getElementById('newTickerInput');
+    const companyEl = document.getElementById('newCompanyInput');
+    const submitBtn = document.getElementById('addTickerSubmit');
+    const ticker = tickerEl.value.trim().toUpperCase();
+    const companyName = companyEl.value.trim();
+    if (!ticker) return;
+
+    submitBtn.disabled = true;
+    setModalStatus(`Adding ${ticker} and looking up SEC CIK...`, 'info');
+    try {
+      const data = await apiMutate('/api/watchlist/add', { ticker, companyName });
+      if (!data) return;
+      tickerEl.value = '';
+      companyEl.value = '';
+      const entry = data.entry;
+      const runMsg = data.triggeredRun
+        ? 'First briefing job triggered — click Refresh in ~20s to view it.'
+        : `Saved to watchlist (manual trigger note: ${data.triggerWarning || 'runs at 06:00 HKT'}).`;
+      setModalStatus(`Added ${entry.ticker} (${entry.companyName}). ${runMsg}`, 'ok');
+      state.selectedMonitorId = entry.ticker.toLowerCase();
+      await fetchMonitors(true);
+    } catch (err) {
+      setModalStatus(err.message, 'err');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  }
+
+  async function handleRemoveTicker(ticker) {
+    if (!ticker) return;
+    if (!confirm(`Remove ${ticker} from your daily stock monitors?`)) return;
+    setModalStatus(`Removing ${ticker}...`, 'info');
+    try {
+      const data = await apiMutate('/api/watchlist/remove', { ticker });
+      if (!data) return;
+      setModalStatus(`Removed ${ticker} from your daily watchlist.`, 'ok');
+      await fetchMonitors(true);
+    } catch (err) {
+      setModalStatus(err.message, 'err');
+    }
+  }
+
+  async function handleRunTicker(ticker) {
+    setModalStatus(`Triggering daily monitor for ${ticker || 'all tickers'}...`, 'info');
+    try {
+      const data = await apiMutate('/api/watchlist/run', { ticker: ticker || '' });
+      if (!data) return;
+      setModalStatus(`Triggered run for ${data.ticker}. Click Refresh in ~20s to see the latest briefing.`, 'ok');
+    } catch (err) {
+      setModalStatus(err.message, 'err');
+    }
+  }
+
+  document.getElementById('manageTickersBtn').addEventListener('click', () => {
+    setModalStatus('');
+    updateTokenStatusUi();
+    renderWatchlistModalRows();
+    manageModal.classList.remove('hidden');
+  });
+
+  document.getElementById('closeModalBtn').addEventListener('click', () => {
+    manageModal.classList.add('hidden');
+  });
+
+  manageModal.addEventListener('click', (e) => {
+    if (e.target === manageModal) manageModal.classList.add('hidden');
+  });
+
+  document.getElementById('addTickerForm').addEventListener('submit', handleAddTicker);
+  document.getElementById('runAllStocksBtn').addEventListener('click', () => handleRunTicker(''));
+
+  document.getElementById('saveTokenBtn').addEventListener('click', () => {
+    const val = ghTokenInput.value.trim();
+    if (!val) {
+      setModalStatus('Paste a valid GitHub Fine-Grained Token first.', 'err');
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, val);
+    ghTokenInput.value = '';
+    updateTokenStatusUi();
+    setModalStatus('Token saved locally in your browser. You can now add, remove, or run tickers.', 'ok');
+  });
+
+  document.getElementById('clearTokenBtn').addEventListener('click', () => {
+    localStorage.removeItem(TOKEN_KEY);
+    ghTokenInput.value = '';
+    updateTokenStatusUi();
+    setModalStatus('Token cleared from this browser.', 'info');
+  });
+
+  updateTokenStatusUi();
 
   // --- Client-Side IBKR CSV Portfolio Analyzer ---
   function parseCsv(text) {

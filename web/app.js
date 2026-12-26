@@ -248,6 +248,7 @@
           .replace('AI-SAFE-HAVEN LEADERSHIP', 'LEADING');
         primaryHtml = `<span>${escapeHtml(s.cibr1m ? `CIBR ${s.cibr1m}` : '—')}</span><span class="${pillClass}">${escapeHtml(shortRegime)}</span>`;
         const parts = [];
+        if (s.pmScore) parts.push(`PM ${s.pmScore}`);
         if (s.vsIgv1m) parts.push(`vs IGV ${s.vsIgv1m}`);
         if (s.medPs) parts.push(`P/S ${s.medPs}`);
         if (s.kev30d) parts.push(`KEV ${s.kev30d}`);

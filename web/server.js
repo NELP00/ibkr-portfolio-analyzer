@@ -356,6 +356,10 @@ function extractSummaryMetrics(monitor, markdown) {
     if (kevMatch) summary.kev30d = kevMatch[1].trim();
     const psMatch = markdown.match(/Median P\/S\s+\*\*([\d.]+x)\*\*/);
     if (psMatch) summary.medPs = psMatch[1].trim();
+    const pmCallMatch = markdown.match(/\*\*PM Sizing Call:\s*`([^`]+)`\*\*/);
+    if (pmCallMatch) summary.pmCall = pmCallMatch[1].trim();
+    const pmScoreMatch = markdown.match(/Scorecard\s+\*\*([+-]?\d+)\*\*/);
+    if (pmScoreMatch) summary.pmScore = pmScoreMatch[1].trim();
   }
   return summary;
 }

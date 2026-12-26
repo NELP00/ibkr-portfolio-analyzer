@@ -1,2 +1,2 @@
-date,cibr_price,cibr_1m_pct,hack_1m_pct,bug_1m_pct,igv_1m_pct,cibr_vs_igv_1m,cibr_vs_igv_ytd,med_ps,med_fwd_pe,med_gross_margin,med_rsi,kev_7d,kev_30d,kev_12m_avg,sec_105_30d,real_10y,regime
-2026-12-26,119.20,26.32,28.19,30.41,9.98,16.34,67.61,13.1,61.4,77.4,63.8,6,62,31.9,2,2.87,PARABOLIC / CROWDED BREAKOUT
+date,cibr_price,cibr_1m_pct,hack_1m_pct,bug_1m_pct,igv_1m_pct,cibr_vs_igv_1m,cibr_vs_igv_ytd,med_ps,med_fwd_pe,med_gross_margin,med_rsi,kev_7d,kev_30d,kev_12m_avg,sec_105_30d,real_10y,regime,kev_velocity_raw,kev_velocity_adj,kev_fresh_30d,kev_edge_30d,ransom_victims_30d,ransom_velocity,sec_801_30d,med_sales_growth,med_rule40,med_evs_to_growth,med_tgt_upside,breadth_50d,cibr_vs_sma50,pm_score,pm_call
+2026-12-26,119.20,26.32,28.19,30.41,9.98,16.34,67.61,13.4,69.8,76.5,63.8,6,62,28.8,2,2.87,PARABOLIC / CROWDED BREAKOUT,2.18,1.92,54,10,1694,1.95,2,20.5,43.3,0.79,-7.1,100,16.01,0,NEUTRAL / NO NEW GROSS — TRIM EXTENDED

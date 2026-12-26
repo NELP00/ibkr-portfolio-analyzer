@@ -27,6 +27,8 @@ jobs:
           python3 scripts/monitor_cybersecurity.py \
             --output cybersecurity-digest.md \
             --history data/cybersecurity-history.csv \
+            --comps-history data/cybersecurity-comps-history.csv \
+            --ransomware-cache data/cybersecurity-ransomware-monthly.csv \
             --chart data/cybersecurity-trend.svg \
             --chart-url "https://raw.githubusercontent.com/${{ github.repository }}/main/data/cybersecurity-trend.svg"
           cat cybersecurity-digest.md >> "$GITHUB_STEP_SUMMARY"
@@ -46,7 +48,7 @@ jobs:
           if [ -z "$ISSUE_NUM" ]; then
             ISSUE_URL=$(gh issue create \
               --title "$ISSUE_TITLE" \
-              --body "Automated daily briefing thread for the **Cybersecurity Theme** (ETFs vs. IGV/QQQ, 12-stock sub-sector valuation & positioning comps, CISA KEV zero-day velocity, SEC 8-K Item 1.05 material breaches, and curated AI-security headlines). Subscribe to this issue to receive daily updates at 6:40 AM HKT.")
+              --body "Automated daily briefing thread for the **Cybersecurity Theme** (ETFs vs. IGV/QQQ, 14-stock sub-sector growth-adjusted valuation & positioning comps, batch-adjusted CISA KEV velocity, ransomware.live extortion velocity, SEC 8-K Items 1.05/8.01 disclosures, vendor attack-surface risk, and PM sizing scorecard). Subscribe to this issue to receive daily updates at 6:40 AM HKT.")
             ISSUE_NUM="${ISSUE_URL##*/}"
           fi
 
@@ -59,7 +61,7 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/cybersecurity-history.csv data/cybersecurity-trend.svg data/reports/
+          git add data/cybersecurity-history.csv data/cybersecurity-comps-history.csv data/cybersecurity-ransomware-monthly.csv data/cybersecurity-trend.svg data/reports/
           if ! git diff --cached --quiet; then
             git commit -m "Update latest Cybersecurity Theme report & chart [skip ci]"
             git pull --rebase origin main

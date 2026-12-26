@@ -7,7 +7,7 @@ Ready-to-use templates, prompts, and checklists pairing Google's 2026 AI workflo
 | **1** | **Citation-Backed Peer Comps in Google Sheets** | [`01-google-sheets-ai-comps.md`](./01-google-sheets-ai-comps.md) · [`sheets-comps-template.csv`](./sheets-comps-template.csv) | Tip #4 (`=AI` / Fill with Gemini) | Yes (Workspace / Sheets) |
 | **2** | **Reusable Chrome Skills (`/`) for Live Due Diligence** | [`02-chrome-skills-prompts.md`](./02-chrome-skills-prompts.md) | Tips #6 & #35 (Gemini in Chrome) | Yes |
 | **3** | **Intraday Catalyst Alerts, Markdown Review & Calendar Sync** | [`03-search-alerts-and-calendar-agent.md`](./03-search-alerts-and-calendar-agent.md) | Tips #5, #13, #16, #19 | Yes |
-| **4** | **Per-Thesis Gemini App Notebooks & Trade Journal** | [`04-gemini-notebooks-and-thesis-hubs.md`](./04-gemini-notebooks-and-thesis-hubs.md) | Tip #10 (Gemini app notebooks) | Yes *(standalone NotebookLM app not yet in HK)* |
+| **4** | **Per-Thesis Gemini Skills Hubs & Trade Journal (Live URLs)** | [`04-gemini-notebooks-and-thesis-hubs.md`](./04-gemini-notebooks-and-thesis-hubs.md) | Gemini Skills / Gems + Live Raw GitHub URLs | Yes *(works in HK; NotebookLM not yet in HK)* |
 
 ## Quick Daily Routine (HKT)
 

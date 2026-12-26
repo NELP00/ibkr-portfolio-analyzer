@@ -5,7 +5,7 @@ This guide covers testing and deploying the Node.js dashboard in [`web/`](./web)
 - **GCP Project:** `synthetic-ocean-r3zd3`
 - **Region:** `asia-east1`
 - **Cloud Run Service:** `ibkr-portfolio-analyzer`
-- **Live URL:** `https://ibkr-market-desk.cloud.run` (default `.run.app` URL also stays active)
+- **Live URL:** `https://daily-market-monitors.cloud.run` (default `.run.app` URL also stays active)
 
 ---
 
@@ -94,18 +94,18 @@ gcloud run services describe ibkr-portfolio-analyzer \
 
 ## 5. Custom Domain Mapping (One-Time Setup)
 
-`https://ibkr-market-desk.cloud.run` is already mapped to `ibkr-portfolio-analyzer`. If you ever recreate the service or map a new free `.cloud.run` subdomain:
+`https://daily-market-monitors.cloud.run` is already mapped to `ibkr-portfolio-analyzer`. If you ever recreate the service or map a new free `.cloud.run` subdomain:
 
 ```bash
 gcloud alpha run domain-mappings create \
   --service=ibkr-portfolio-analyzer \
-  --domain=ibkr-market-desk.cloud.run \
+  --domain=daily-market-monitors.cloud.run \
   --project=synthetic-ocean-r3zd3 \
   --region=asia-east1 \
   --quiet
 ```
 
-- New `.cloud.run` mappings take **8–10 seconds** to propagate before `https://ibkr-market-desk.cloud.run` is reachable.
+- New `.cloud.run` mappings take **8–10 seconds** to propagate before `https://daily-market-monitors.cloud.run` is reachable.
 - To list active mappings:
   ```bash
   gcloud alpha run domain-mappings list \

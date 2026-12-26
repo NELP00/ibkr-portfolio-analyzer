@@ -1,6 +1,6 @@
 # Daily Market Monitors
 
-Automated daily market intelligence monitors powered by **GitHub Actions** and served on a hosted **Google Cloud Run** web dashboard (`https://ibkr-market-desk.cloud.run`), paired with a 100% client-side IBKR CSV Portfolio Analyzer.
+Automated daily market intelligence monitors powered by **GitHub Actions** and served on a hosted **Google Cloud Run** web dashboard (`https://daily-market-monitors.cloud.run`), paired with a 100% client-side IBKR CSV Portfolio Analyzer.
 
 ---
 
@@ -39,7 +39,7 @@ This repository runs **4 automated daily market monitors** via **GitHub Actions*
 
 ## 2. Hosted Web Dashboard (`web/`)
 
-- **Live URL:** `https://ibkr-market-desk.cloud.run`
+- **Live URL:** `https://daily-market-monitors.cloud.run`
 - **Features:**
   - **Daily Monitors Hub:** Displays summary cards, full Markdown briefings, and live SVG trend charts for all watchlist stocks and macro monitors. Reads published reports from `raw.githubusercontent.com/.../main/data/reports/` (published by [`scripts/publish_report.py`](./scripts/publish_report.py)) so dashboard loads never hit GitHub REST API rate limits.
   - **+ Manage Tickers:** Add or remove stock tickers in [`data/watchlist.json`](./data/watchlist.json) with automatic SEC CIK lookup and on-demand workflow dispatch (uses a browser-stored GitHub Fine-Grained PAT in `localStorage`).
